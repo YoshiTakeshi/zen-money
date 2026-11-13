@@ -2,15 +2,18 @@
 
 One list for the whole repository, so a reviewer does not spend time rediscovering what is already known. Items are grouped by how sure we are. If you find something that is not here, please open an issue (see [`../REVIEWING.md`](../REVIEWING.md)).
 
-## A. Confirmed defects (reproduced, not yet fixed)
+## A. Confirmed defects
 
-### 1. A malformed `mining.submit` crashes its Stratum connection thread and leaks a connection slot
+None open.
 
-- **Where:** `L2-cryptocurrencies/node/src/p2p.rs`, `Stratum::serve` (the `mining.submit` arm) calls `seal::unhex` on the miner's `extranonce2` text. `seal::unhex` (`src/seal.rs`) panics on a non-hex character or an odd length.
-- **Effect:** the connection's thread panics. `Stratum::listen` decrements its `active` counter only after `serve` returns, so the slot is never given back. After `MAX_STRATUM_CONNS` (256) such submissions the Stratum port drops every new miner until the node restarts. No lock is held at the panic, so the rest of the node keeps running.
-- **Reproduced:** 13 November 2026 on the three-chain test network: one submit with `extranonce2 = "zzzzzzzz"` closed the connection with a panic at `src/seal.rs`; after 256 of them a new, well-behaved miner was refused.
-- **Who can do it:** anyone who can reach the Stratum port (loopback by default).
-- **Suggested fix:** make `seal::unhex` return a `Result` (as `tx.rs` and `api.rs` already do) and decrement `active` in a guard that also runs on panic. Then check the other callers of `seal::unhex`.
+### Fixed
+
+**A.1 A malformed `mining.submit` crashed its Stratum connection thread and leaked a connection slot** (found and fixed 13 November 2026).
+
+- **What it was:** `Stratum::serve` in `L2-cryptocurrencies/node/src/p2p.rs` passed the miner's `extranonce2` text to `seal::unhex`, which panicked on a non-hex character or an odd length. The connection's thread died, and the server's `active` counter was only decremented on a normal return, so each such submission used up one of the 256 connection slots for good. After 256 of them the Stratum port refused every new miner until the node restarted. Reproduced on the three-chain test network.
+- **The fix:** `seal::unhex` now returns an error for malformed text (and no longer slices text by byte position); the server answers a bad share with an error and keeps the connection open; the slot is held by a guard (`Slot`) whose `drop` gives it back even if a connection thread panics. The reference miner (`seal::stratum_mine`) and the mining client got the same treatment, so a pool cannot crash a miner with a malformed job either.
+- **Tests:** `seal::tests::malformed_hex_is_an_error_not_a_panic`, `seal::tests::the_reference_miner_refuses_a_malformed_job`, `p2p::tests::a_malformed_share_is_refused_and_does_not_cost_a_connection_slot`. The original attack (300 malformed submissions, then a new miner) was repeated against the fixed node: 300 error replies, no panic, and the new miner got its job.
+- **What it does not cover:** other decoders have not been fuzzed (item B.7). This bug is an example of what fuzzing would find.
 
 ## B. Known and stated by the author (design limits of the test network)
 

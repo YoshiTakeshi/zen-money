@@ -46,7 +46,7 @@ Each row is sized so that one sitting gives a useful result. "Start at" is the f
 | The rules of operations | `node/src/locks.rs` (`Run::one`, about 1,000 lines) | Is money conserved in every arm? Integer overflow, off-by-one at windows and timeouts, replay across chains. |
 | Difficulty and time | `node/src/node.rs` (`retarget_bits`), `node/src/seal.rs` | Retarget extremes, time-warp, median or bounds on `ntime`. |
 | Fork choice and reorgs | `node/src/node.rs` (the fork tree), `node/src/crosschain.rs` | Most work wins? What happens at `max_reorg`? Can a follower be fed a heavier fake chain? |
-| Decoders | `Block::decode`, `Op::decode`, `OpReq::decode`, `Terms::decode_from`, `Msg::decode`, snapshots in `store.rs` | Write a fuzzer. Any panic is a finding (see known issue A.1 for one that exists). |
+| Decoders | `Block::decode`, `Op::decode`, `OpReq::decode`, `Terms::decode_from`, `Msg::decode`, snapshots in `store.rs` | Write a fuzzer. Any panic is a finding (fixed issue A.1 in `docs/KNOWN-ISSUES.md` is one that a first review found by hand). |
 | Network | `node/src/p2p.rs`, `node/src/api.rs` | Resource exhaustion, ban logic, limits, the API's Host and token checks. |
 | Reward and supply | `node/src/reward.rs`, `tools/gen_reward_tables.py` | Do the integer tables match the formula? Is total supply what the paper says? |
 

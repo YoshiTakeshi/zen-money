@@ -38,11 +38,23 @@ pub fn sha256d(b: &[u8]) -> [u8; 32] {
 pub fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
-/// hex to bytes. REVIEW: panics on odd length or a non-hex character; check that every caller passes text it has validated or produced itself.
-pub fn unhex(s: &str) -> Vec<u8> {
-    (0..s.len())
-        .step_by(2)
-        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+/// hex to bytes. An odd length or a character that is not a hex digit is an error, never a panic: this text comes from miners and pools.
+/// (It works on bytes, so text that is not ASCII cannot split a character either.)
+pub fn unhex(s: &str) -> Result<Vec<u8>> {
+    let b = s.as_bytes();
+    if b.len() % 2 != 0 {
+        bail!("hex text of odd length");
+    }
+    let digit = |c: u8| -> Result<u8> {
+        match c {
+            b'0'..=b'9' => Ok(c - b'0'),
+            b'a'..=b'f' => Ok(c - b'a' + 10),
+            b'A'..=b'F' => Ok(c - b'A' + 10),
+            _ => bail!("not a hex digit"),
+        }
+    };
+    b.chunks(2)
+        .map(|p| Ok(digit(p[0])? << 4 | digit(p[1])?))
         .collect()
 }
 
@@ -291,19 +303,24 @@ pub struct Share {
     pub version: u32,
 }
 /// a reference miner that knows only Stratum v1: builds the coinbase and header from the job fields and tries nonces until a share meets the target
-/// or `max_hashes` is spent. Used by tests and `node mine`; it parses the job with `unhex`, so it must only be given well-formed jobs.
+/// or `max_hashes` is spent. Used by tests and `node mine`. A malformed job (bad hex, wrong field sizes, an extranonce2 wider than
+/// 8 bytes) gives None, like a job with no share: a pool cannot crash the miner.
 pub fn stratum_mine(
     job: &Job,
     extranonce1: &[u8],
     en2_size: usize,
     max_hashes: u64,
 ) -> Option<(Share, u64)> {
-    let prev: [u8; 32] = swap_words(&unhex(&job.prevhash)).try_into().unwrap();
+    if en2_size > 8 {
+        return None;
+    }
+    let prev: [u8; 32] = swap_words(&unhex(&job.prevhash).ok()?).try_into().ok()?;
     let branch: Vec<[u8; 32]> = job
         .merkle_branch
         .iter()
-        .map(|b| unhex(b).try_into().unwrap())
-        .collect();
+        .map(|b| unhex(b).ok()?.try_into().ok())
+        .collect::<Option<_>>()?;
+    let (coinb1, coinb2) = (unhex(&job.coinb1).ok()?, unhex(&job.coinb2).ok()?);
     let (version, nbits, ntime) = (
         u32::from_str_radix(&job.version, 16).ok()?,
         u32::from_str_radix(&job.nbits, 16).ok()?,
@@ -313,10 +330,10 @@ pub fn stratum_mine(
     let mut hashes = 0u64;
     for en2 in 0u64.. {
         let en2b = en2.to_le_bytes()[..en2_size].to_vec();
-        let mut cb = unhex(&job.coinb1);
+        let mut cb = coinb1.clone();
         cb.extend_from_slice(extranonce1);
         cb.extend_from_slice(&en2b);
-        cb.extend(unhex(&job.coinb2));
+        cb.extend_from_slice(&coinb2);
         let mut h = Header {
             version,
             prev,
@@ -352,11 +369,57 @@ pub fn stratum_mine(
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// hex from a miner or a pool: good text decodes, anything else is an error and never a panic
+    #[test]
+    fn malformed_hex_is_an_error_not_a_panic() {
+        assert_eq!(unhex("").unwrap(), Vec::<u8>::new());
+        assert_eq!(unhex("00ff10aB").unwrap(), vec![0x00, 0xff, 0x10, 0xab]);
+        assert_eq!(unhex(&hex(&[1, 2, 250])).unwrap(), vec![1, 2, 250]);
+        // odd length, a letter past f, a sign, a space, and text that is not ASCII (one and two bytes per character)
+        for bad in [
+            "0", "abc", "zz", "zzzzzzzz", "0g", "+1", "-1", " 1", "1 ", "é", "éé", "0é0",
+        ] {
+            assert!(unhex(bad).is_err(), "{bad:?} must be refused");
+        }
+    }
+    /// the reference miner gives up on a job it cannot parse, the same way as on a job with no share
+    #[test]
+    fn the_reference_miner_refuses_a_malformed_job() {
+        let job = || Job {
+            job_id: "1".into(),
+            prevhash: hex(&[0u8; 32]),
+            coinb1: "00".into(),
+            coinb2: "00".into(),
+            merkle_branch: vec![hex(&[7u8; 32])],
+            version: "20000000".into(),
+            nbits: "207fffff".into(),
+            ntime: "00000001".into(),
+        };
+        assert!(stratum_mine(&job(), &[0; 4], 4, 100_000).is_some());
+        let with = |f: &dyn Fn(&mut Job)| {
+            let mut j = job();
+            f(&mut j);
+            j
+        };
+        for bad in [
+            with(&|j| j.prevhash = "zz".into()),
+            with(&|j| j.prevhash = "00".into()),
+            with(&|j| j.coinb1 = "0".into()),
+            with(&|j| j.coinb2 = "xy".into()),
+            with(&|j| j.merkle_branch = vec!["00".into()]),
+            with(&|j| j.merkle_branch = vec!["é".into()]),
+        ] {
+            assert!(stratum_mine(&bad, &[0; 4], 4, 1_000).is_none());
+        }
+        // an extranonce2 size no 64-bit counter can fill
+        assert!(stratum_mine(&job(), &[0; 4], 9, 1_000).is_none());
+    }
     /// Bitcoin's genesis block: our header layout, hashing and target check give the known hash
     #[test]
     fn bitcoin_genesis() {
         let mut root: [u8; 32] =
             unhex("4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b")
+                .unwrap()
                 .try_into()
                 .unwrap();
         root.reverse(); // displayed big-endian, stored little-endian

@@ -989,6 +989,15 @@ pub struct Stratum {
     pub rejected: Arc<AtomicU64>,
 }
 
+/// One Stratum connection's place in the `active` count. Dropping it gives the place back; Rust runs `drop` when the connection's thread
+/// ends normally and also while a panic unwinds, so a crash in one connection can never use up the server's connection limit.
+struct Slot(Arc<AtomicU64>);
+impl Drop for Slot {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 /// Stratum limits: connections at once, bytes in one request line, seconds a connection may stay silent before it is closed
 const MAX_STRATUM_CONNS: u64 = 256;
 const MAX_LINE: u64 = 16 * 1024;
@@ -1014,7 +1023,7 @@ impl Stratum {
         }
     }
     /// accept miners on `addr` (at most MAX_STRATUM_CONNS at once, none from banned addresses); returns the bound address.
-    /// REVIEW: the `active` counter is decremented after `serve` returns, so it is NOT decremented if `serve` panics (see docs/KNOWN-ISSUES.md, item 1).
+    /// The connection's slot is held by a `Slot` guard, so it is given back when the connection ends for any reason, a panic included.
     pub fn listen(&self, addr: &str) -> Result<SocketAddr> {
         let l = TcpListener::bind(addr)?;
         let a = l.local_addr()?;
@@ -1030,6 +1039,7 @@ impl Stratum {
                 me.active.fetch_add(1, Ordering::SeqCst);
                 let me = me.clone();
                 std::thread::spawn(move || {
+                    let _slot = Slot(me.active.clone());
                     if let Err(e) = me.serve(s) {
                         if std::env::var("ZEN_LOG_STRATUM").is_ok()
                             || !e.to_string().contains("closed")
@@ -1037,7 +1047,6 @@ impl Stratum {
                             eprintln!("stratum connection ended: {e}");
                         }
                     }
-                    me.active.fetch_sub(1, Ordering::SeqCst);
                 });
             }
         });
@@ -1091,7 +1100,8 @@ impl Stratum {
         Ok(())
     }
     /// one miner connection: subscribe, authorize, notify on new work, and check submitted shares.
-    /// REVIEW: `mining.submit` passes the miner's extranonce2 text to `seal::unhex`, which panics on malformed hex (docs/KNOWN-ISSUES.md, item 1).
+    /// Every field of `mining.submit` is parsed with a function that returns an error on malformed text; a bad share gets an error reply
+    /// and the connection stays open.
     fn serve(&self, stream: TcpStream) -> Result<()> {
         stream.set_read_timeout(Some(Duration::from_millis(100)))?;
         let mut w = stream.try_clone()?;
@@ -1156,7 +1166,7 @@ impl Stratum {
                                 }
                                 .ok_or_else(|| anyhow!("unknown job"))?;
                                 let share = seal::Share {
-                                    extranonce2: seal::unhex(s(2)?),
+                                    extranonce2: seal::unhex(s(2)?)?,
                                     ntime: hex32(s(3)?)?,
                                     nonce: hex32(s(4)?)?,
                                     version: p
@@ -1247,7 +1257,7 @@ pub fn stratum_client_mine(addr: SocketAddr, blocks: usize, max_hashes: u64) -> 
         }
         let v: serde_json::Value = serde_json::from_str(line.trim())?;
         if v["id"] == 1 {
-            en1 = seal::unhex(v["result"][1].as_str().unwrap_or(""));
+            en1 = seal::unhex(v["result"][1].as_str().unwrap_or(""))?;
             en2_size = v["result"][2].as_u64().unwrap_or(4) as usize;
             continue;
         }
@@ -2584,5 +2594,95 @@ mod tests {
             }
         }
         assert!(closed(&mut s));
+    }
+
+    /// Regression test for the crash found in the November 2026 review: a `mining.submit` whose extranonce2 was not hex made the
+    /// connection's thread panic, and each panic kept one of the server's connection slots for ever.
+    #[test]
+    fn a_malformed_share_is_refused_and_does_not_cost_a_connection_slot() {
+        use std::io::{BufRead, BufReader};
+        let dn = dev::Devnet::new(None, 4).unwrap();
+        let a = Net::new(node_of(&dn));
+        let pool = Stratum::new(
+            a.clone(),
+            Arc::new(dev::DevSource {
+                keys: dn.keys.clone(),
+                miner: dn.keys[0].addr,
+                maker: dn.maker.clone(),
+            }),
+        );
+        let saddr = pool.listen("127.0.0.1:0").unwrap();
+        let mut s = TcpStream::connect(saddr).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+        let mut r = BufReader::new(s.try_clone().unwrap());
+        // read lines until `pick` finds what it wants
+        let mut next = |pick: &dyn Fn(&serde_json::Value) -> bool| -> serde_json::Value {
+            loop {
+                let mut line = String::new();
+                assert!(
+                    r.read_line(&mut line).unwrap() > 0,
+                    "the server closed the connection"
+                );
+                let v: serde_json::Value = serde_json::from_str(line.trim()).unwrap();
+                if pick(&v) {
+                    return v;
+                }
+            }
+        };
+        writeln!(s, r#"{{"id":1,"method":"mining.subscribe","params":[]}}"#).unwrap();
+        writeln!(
+            s,
+            r#"{{"id":2,"method":"mining.authorize","params":["w","x"]}}"#
+        )
+        .unwrap();
+        let job = next(&|v| v["method"] == "mining.notify");
+        let job_id = job["params"][0].as_str().unwrap().to_string();
+        // every malformed field gets an error reply, and the same connection goes on answering
+        let bad_submits = [
+            ("zzzzzzzz", "00000000", "00000000"), // extranonce2 is not hex: this one used to panic
+            ("0000000", "00000000", "00000000"),  // odd length
+            ("éééé", "00000000", "00000000"),     // not ASCII
+            ("00000000", "zz", "00000000"),       // bad ntime
+            ("00000000", "00000000", "+1"),       // bad nonce
+            ("0000", "00000000", "00000000"),     // extranonce2 of the wrong size
+        ];
+        for (i, (en2, ntime, nonce)) in bad_submits.iter().enumerate() {
+            let id = 10 + i as u64;
+            writeln!(
+                s,
+                r#"{{"id":{id},"method":"mining.submit","params":["w","{job_id}","{en2}","{ntime}","{nonce}"]}}"#
+            )
+            .unwrap();
+            let v = next(&|v| v["id"] == id);
+            assert_eq!(v["result"], false, "submit {i} must be refused: {v}");
+            assert!(!v["error"].is_null());
+        }
+        assert_eq!(
+            pool.rejected.load(Ordering::SeqCst),
+            bad_submits.len() as u64
+        );
+        assert_eq!(pool.accepted.load(Ordering::SeqCst), 0);
+        assert_eq!(pool.active.load(Ordering::SeqCst), 1);
+        // closing the connection gives its slot back
+        drop(next);
+        drop(r);
+        drop(s);
+        let t = Instant::now();
+        while pool.active.load(Ordering::SeqCst) != 0 {
+            assert!(
+                t.elapsed() < Duration::from_secs(20),
+                "the slot was not released"
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        // and a slot is given back even if a connection's thread panics
+        let n = Arc::new(AtomicU64::new(1));
+        let n2 = n.clone();
+        let h = std::thread::spawn(move || {
+            let _slot = Slot(n2);
+            panic!("simulated crash in a connection thread (expected in this test)");
+        });
+        assert!(h.join().is_err());
+        assert_eq!(n.load(Ordering::SeqCst), 0);
     }
 }
