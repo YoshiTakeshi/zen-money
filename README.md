@@ -50,7 +50,7 @@ Each electronic coin aims to match its physical coin one to one, with no custodi
 You need Linux or macOS, [Rust](https://rustup.rs) (stable, 1.85 or newer) and about 2 GB of free disk. Nothing here touches real money or the internet: three chains run on your own machine.
 
 ```bash
-git clone <this repository> zen && cd zen/L2-cryptocurrencies/node
+git clone https://github.com/YoshiTakeshi/Zen-money zen && cd zen/L2-cryptocurrencies/node
 
 export RUSTC_BOOTSTRAP=1                 # plonky2 uses nightly features; this lets stable Rust build it
 cargo build --release                    # 2 to 10 minutes
