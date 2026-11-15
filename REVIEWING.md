@@ -20,7 +20,7 @@ cargo build --release
 cargo test --release seal::          # a quick check that tests run (seconds once built)
 ```
 
-Then follow section 2 of [`L2-cryptocurrencies/node/README.md`](L2-cryptocurrencies/node/README.md) to see three chains run. The full test suite (`cargo test --release`, about 25 minutes) and every other check are listed in [`docs/TESTING.md`](docs/TESTING.md).
+Then follow section 2 of [`L2-cryptocurrencies/node/README.md`](L2-cryptocurrencies/node/README.md) to see three chains run. The full test suite (`cargo test --release`, 17 to 35 minutes) and every other check are listed in [`docs/TESTING.md`](docs/TESTING.md).
 
 ## Pick a review
 
