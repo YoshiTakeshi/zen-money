@@ -29,9 +29,11 @@ use crate::{F, mint};
 use anyhow::{Result, anyhow, bail};
 use std::path::Path;
 
+/// bytes as lower-case hex
 fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
+/// hex to bytes; a non-hex digit is an error. REVIEW: with an odd number of characters the last one is ignored, not refused.
 fn unhex(s: &str) -> Result<Vec<u8>> {
     (0..s.len() / 2)
         .map(|i| {
@@ -78,6 +80,7 @@ pub struct Prop {
     pub s: [u8; 40],
 }
 impl Prop {
+    /// a proposal's bytes: sequence number, side a's balance, the point locks, then the proposer's signature
     pub fn encode(&self) -> Vec<u8> {
         let mut w = crate::store::Wr::new();
         w.u64(self.seq);
@@ -97,6 +100,7 @@ impl Prop {
         w.raw(&self.s);
         w.0
     }
+    /// parse a proposal received from the channel peer (untrusted): at most MAX_PLOCKS point locks, every field length-checked
     pub fn decode(b: &[u8]) -> Result<Prop> {
         let mut r = crate::store::Rd::new(b);
         let (seq, bal_a) = (r.u64()?, r.u64()?);
@@ -125,9 +129,12 @@ impl Prop {
     }
 }
 impl Chan {
+    /// side b's balance: the channel's capacity minus side a's balance minus everything held in point locks.
+    /// REVIEW: plain subtraction; it relies on every accepted state keeping bal_a + locks <= cap.
     pub fn bal_b(&self) -> u64 {
         self.cap - self.bal_a - plocks_total(&self.locks) as u64
     }
+    /// this side's balance
     pub fn mine(&self) -> u64 {
         if self.role_a {
             self.bal_a
@@ -135,6 +142,7 @@ impl Chan {
             self.bal_b()
         }
     }
+    /// the other side's balance
     pub fn theirs(&self) -> u64 {
         if self.role_a {
             self.bal_b()
@@ -142,6 +150,8 @@ impl Chan {
             self.bal_a
         }
     }
+    /// the message both sides sign for a state (sequence, a's balance, capacity, point locks): the factory form for a channel inside a factory,
+    /// the plain channel form otherwise. The chain id and the channel (or factory) id are part of it, so a signature cannot be reused elsewhere.
     fn msg(&self, seq: u64, bal_a: u64, locks: &[PLock]) -> [F; 4] {
         match &self.fid {
             Some((f, i)) => fact_state_msg(self.chain, f, *i, seq, bal_a, self.cap, locks),
@@ -155,6 +165,7 @@ impl Chan {
             None => chan_close_msg(self.chain, &self.id, bal_a, self.cap),
         }
     }
+    /// true when (e, s) is `key`'s signature on the state (seq, bal_a, locks); a key that does not decode counts as a bad signature
     fn check(
         &self,
         key: &[u8; 41],
@@ -173,6 +184,7 @@ impl Chan {
             )
         })
     }
+    /// the channel file: one `key value` line per field (ids, roles, keys, capacity, newest state and both signatures, point locks)
     pub fn to_text(&self) -> String {
         let mut t = format!(
             "chain {}\nid {}\nrole {}\na {}\nb {}\nkey_a {}\nkey_b {}\ncap {}\ndelay {}\noneway {}\nseq {}\nbal_a {}\nea {}\nsa {}\neb {}\nsb {}\n",
@@ -210,6 +222,7 @@ impl Chan {
         }
         t
     }
+    /// read a channel file back; a missing or malformed field is an error
     pub fn parse(t: &str) -> Result<Chan> {
         let get = |k: &str| {
             t.lines()
@@ -302,9 +315,11 @@ impl Chan {
             },
         })
     }
+    /// read a channel file
     pub fn load(p: &Path) -> Result<Chan> {
         Chan::parse(&std::fs::read_to_string(p)?)
     }
+    /// write the channel file through a temporary file and a rename, so a crash never leaves a half-written state
     pub fn save(&self, p: &Path) -> Result<()> {
         let tmp = p.with_extension("tmp");
         std::fs::write(&tmp, self.to_text())?;
@@ -742,9 +757,11 @@ impl Chan {
     }
 }
 
+/// command-line argument `i` as a node: its peer address and its API address
 fn parse_node(a: &[String], i: usize) -> Result<(std::net::SocketAddr, String)> {
     split_node(a.get(i).ok_or_else(|| anyhow!("missing node"))?)
 }
+/// ask a node's API for this wallet's channels and return the first one that satisfies `pred`
 fn find(
     api: &str,
     mine: &[F; 4],
@@ -759,6 +776,7 @@ fn find(
         .cloned()
         .ok_or_else(|| anyhow!("no such channel on chain yet"))
 }
+/// a channel as the node's API describes it, turned into our local record (`role_a` says which side we are)
 fn from_api(c: &serde_json::Value, role_a: bool) -> Result<Chan> {
     let s = |k: &str| c[k].as_str().unwrap_or("");
     Ok(Chan {
@@ -792,6 +810,7 @@ fn from_api(c: &serde_json::Value, role_a: bool) -> Result<Chan> {
         },
     })
 }
+/// sign an operation with the wallet at its current on-chain nonce and send it to the node; the wallet must already have an account
 fn send(
     w: &Wallet,
     p2p: std::net::SocketAddr,
@@ -1007,6 +1026,8 @@ pub fn guard(
     }
     out
 }
+/// the `chan` commands (open, join, adopt, fund, show, pay, lock, accept, commit, close-sign, close, dispute, settle, watch,
+/// factory-open, factory-fund): each one loads the wallet and channel files it needs, does one step and saves the new state
 pub fn chan_main() -> Result<()> {
     let a: Vec<String> = std::env::args().collect();
     let arg = |i: usize, what: &str| a.get(i).cloned().ok_or_else(|| anyhow!("missing {what}"));

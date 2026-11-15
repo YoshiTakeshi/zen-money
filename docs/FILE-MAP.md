@@ -27,9 +27,10 @@ Every file of the old repository (`YoshiTakeshi/Zen` at the commit "Add Apache 2
 
 1. **Paths.** Tests, scripts and documents that pointed at the old folder names or at the original build machine (`/home/claude/...`) now use the new names or their own location.
 2. **Formatting.** All Rust code was formatted with `cargo fmt` (default settings). The two generated tables, `bn_consts.rs` and `reward_tables.rs`, were left byte-identical and marked `#[rustfmt::skip]`.
-3. **Comments.** Doc comments were added to 350 functions of the node, and one misplaced doc comment in `locks.rs` was moved to the variant it describes. No code line changed in that step.
-4. **Three scripts write next to themselves** instead of into a folder outside the repository: `simulations/python/detect_sim.py`, `detect9.py` (now `results/`) and `whitepaper/figs.py`.
-5. **New documents:** the READMEs of every folder, `REVIEWING.md`, `AGENTS.md`, `docs/TESTING.md`, `docs/GLOSSARY.md`, `docs/KNOWN-ISSUES.md`, this file, a `Makefile` and a CI workflow.
+3. **Comments.** Doc comments were added to all 527 non-test functions of the node that had none, and one misplaced doc comment in `locks.rs` was moved to the variant it describes. No code line changed in those steps.
+4. **One bug fix.** The Stratum crash on a malformed share (`docs/KNOWN-ISSUES.md`, item A.1), with three new tests. This is the only change to the program's logic.
+5. **Three scripts write next to themselves** instead of into a folder outside the repository: `simulations/python/detect_sim.py`, `detect9.py` (now `results/`) and `whitepaper/figs.py`.
+6. **New documents:** the READMEs of every folder, `REVIEWING.md`, `AGENTS.md`, `docs/TESTING.md`, `docs/GLOSSARY.md`, `docs/KNOWN-ISSUES.md`, this file, a `Makefile` and a CI workflow.
 
 The original text of every older README is kept below a line in its new README, or under a new name as listed above.
 

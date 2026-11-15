@@ -2,7 +2,7 @@
 
 This page lists everything in the repository that can be run, with the command, how long it takes and what success looks like. Start at the top; each level takes more time than the one before.
 
-**What was checked, and when.** The column "Checked" says whether the step was run during the repository clean-up on 13 November 2026, on Linux x86-64 with 2 cores and 7 GB of memory, Rust 1.97, Go 1.24, Python 3.13, Node 22. Times are from that machine and are only a guide. Steps marked "no" are documented from the author's notes and were not run then. Nothing has been checked on macOS or Windows.
+**What was checked, and when.** The column "Checked" says whether the step was run during the repository clean-up (13 to 15 November 2026), on Linux x86-64 with 2 cores and 7 GB of memory, Rust 1.97, Go 1.24, Python 3.13, Node 22. Times are from that machine and are only a guide. Steps marked "no" are documented from the author's notes and were not run then. Nothing has been checked on macOS or Windows.
 
 The same commands are wrapped in the [`Makefile`](../Makefile): run `make help` at the repository root.
 
@@ -23,7 +23,7 @@ All node commands below are run from `L2-cryptocurrencies/node` with `RUSTC_BOOT
 |---|---|---|---|---|---|
 | 1.1 | The node builds | `cargo build --release` | 2 to 10 min | `Finished`, about 40 warnings | yes |
 | 1.2 | The code is formatted | `cargo fmt --check` | seconds | no output | yes |
-| 1.3 | Fast tests | `cargo test --release -- seal:: store:: transport:: reward:: groth16:: tx:: mempool::` | 10 s after the test build (which takes a few minutes the first time) | `30 passed; 0 failed` | yes |
+| 1.3 | Fast tests | `cargo test --release -- seal:: store:: transport:: reward:: groth16:: tx:: mempool::` | 10 s after the test build (which takes a few minutes the first time) | `32 passed; 0 failed` | yes |
 | 1.4 | Three chains start | `target/release/zenproof net init all /tmp/zen-net` then `target/release/zenproof node serve-all /tmp/zen-net` | seconds | `wrote /tmp/zen-net (...)`; the explorers answer on ports 18460 to 18462 | yes |
 | 1.5 | Mining | `for p in 18450 18451 18452; do target/release/zenproof node mine 127.0.0.1:$p 3; done` | 30 s | `RESULT miner: 3 blocks accepted` three times | yes |
 | 1.6 | A payment | the `wallet pay`, `node mine`, `wallet balance` lines of the [quick start](../README.md#quick-start) | 10 s | `balance 10001000000 base units` | yes |
@@ -32,7 +32,7 @@ All node commands below are run from `L2-cryptocurrencies/node` with `RUSTC_BOOT
 
 | # | Check | Command | Time | Success looks like | Checked |
 |---|---|---|---|---|---|
-| 2.1 | The whole test suite | `cargo test --release` | 25 to 35 min | `139 passed; 0 failed; 2 ignored` | yes (log: `logs/run_tests_cleanup_2026-11-13.txt`) |
+| 2.1 | The whole test suite | `cargo test --release` | 17 to 35 min | `142 passed; 0 failed; 2 ignored` | yes (log: `logs/run_tests_cleanup_2026-11-15.txt`) |
 | 2.2 | Market: orders, official rate, batch auction | `bash scripts/demo_market.sh` | 2 min | three `==` sections; ends with `1 Yen = ... Ken` | yes |
 | 2.3 | Channel: open and pay off chain | `bash scripts/demo_channels_1.sh` | 20 s | three `==` sections, no error | yes |
 | 2.4 | Channel: close, and an old-state attempt (run after 2.3) | `bash scripts/demo_channels_2.sh` | 1 min | three `==` sections, no error | yes |

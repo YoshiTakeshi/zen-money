@@ -33,6 +33,7 @@ struct Leaves {
     order: crate::ordercirc::OrderLeaf,
     fact: crate::factorycirc::FactoryLeaf,
 }
+/// the four operation circuits, built once and shared by all soundness tests (building them takes minutes)
 fn leaves() -> &'static Leaves {
     static L: OnceLock<Leaves> = OnceLock::new();
     L.get_or_init(|| {
@@ -53,9 +54,11 @@ struct World {
     chain: u8,
     tmpl: Acct,
 }
+/// eight devnet test keys
 fn keys() -> Vec<mint::Key> {
     dev::devnet_keys(8)
 }
+/// a fresh devnet chain with the test keys funded at genesis: the starting state every scenario builds on
 fn world() -> World {
     let ks = keys();
     let c = Chain::open(
@@ -74,10 +77,12 @@ fn world() -> World {
         tmpl,
     }
 }
+/// a hash as four canonical integers (the form public values are compared in)
 fn felts(h: HashOut<F>) -> Vec<u64> {
     h.elements.iter().map(|x| x.to_canonical_u64()).collect()
 }
 impl World {
+    /// the tree index of a key's account (the account must exist)
     fn idx(&self, k: &mint::Key) -> u32 {
         self.state
             .iter()
@@ -85,15 +90,18 @@ impl World {
             .map(|(i, _)| *i as u32)
             .unwrap()
     }
+    /// the current nonce of a key's account
     fn nonce(&self, k: &mint::Key) -> u64 {
         self.state[&(self.idx(k) as u64)].nonce
     }
+    /// a payout destination that is this key's existing account
     fn dest(&self, k: &mint::Key) -> Dest {
         Dest {
             idx: self.idx(k),
             new: None,
         }
     }
+    /// the terms of the lock stored at tree index `at`
     fn terms(&self, at: u64) -> Terms {
         self.locks[&at].clone()
     }
@@ -217,6 +225,7 @@ impl World {
         cd.verify(proof).ok().map(|_| pis)
     }
 }
+/// the block-data hash the proof publishes for one operation, as canonical integers
 fn data_hash(op: &Op) -> Vec<u64> {
     locks::proved_data_hash(op, NT)
         .unwrap()
@@ -431,6 +440,7 @@ fn run(w: &mut World, st: Step, tally: &mut Tally) {
         );
     }
 }
+/// print one family's tally as a RESULT line: operations tried, mutations, how many the node refused, how many were harmless
 fn finish(name: &str, t: Tally) {
     println!(
         "RESULT soundness {name}: {} operations, {} mutations ({} at heights the node refuses), {} harmless (the proof is the honest statement), {} provable that should not be",
@@ -446,6 +456,7 @@ fn finish(name: &str, t: Tally) {
         t.failures.join("\n")
     );
 }
+/// both parties' signatures on one channel message
 fn sign2(a: &mint::Key, b: &mint::Key, msg: [F; 4]) -> ChanSigs {
     let (ea, sa) = mint::sign(a, msg);
     let (eb, sb) = mint::sign(b, msg);
@@ -456,6 +467,7 @@ fn sign2(a: &mint::Key, b: &mint::Key, msg: [F; 4]) -> ChanSigs {
         sb: mint::s_bytes(&sb),
     }
 }
+/// a point lock whose secret is the small number `t` (test only), with the 40-byte witness that opens it
 fn plock(t: u32, amt: u64, to_b: bool, expiry: u64) -> (PLock, [u8; 40]) {
     let k = num_bigint::BigUint::from(t);
     (
@@ -468,6 +480,7 @@ fn plock(t: u32, amt: u64, to_b: bool, expiry: u64) -> (PLock, [u8; 40]) {
         mint::s_bytes(&k),
     )
 }
+/// a copy of a Make operation with its terms changed by `f` (other operations are returned unchanged)
 fn with_terms(op: &Op, f: &dyn Fn(&mut Terms)) -> Op {
     let mut o = op.clone();
     if let Op::Make { terms, .. } = &mut o {
@@ -475,6 +488,7 @@ fn with_terms(op: &Op, f: &dyn Fn(&mut Terms)) -> Op {
     }
     o
 }
+/// a copy of an operation with another fee
 fn with_fee(op: &Op, f: u64) -> Op {
     let mut o = op.clone();
     match &mut o {
@@ -499,6 +513,7 @@ fn with_fee(op: &Op, f: u64) -> Op {
     }
     o
 }
+/// a copy of a Make operation with another amount
 fn with_amt(op: &Op, a: u64) -> Op {
     let mut o = op.clone();
     if let Op::Make { amt, .. } = &mut o {

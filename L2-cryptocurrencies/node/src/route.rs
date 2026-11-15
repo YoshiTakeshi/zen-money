@@ -34,9 +34,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+/// bytes as lower-case hex
 fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
+/// hex to bytes; a non-hex digit is an error. REVIEW: with an odd number of characters the last one is ignored, not refused.
 fn unhex(s: &str) -> Result<Vec<u8>> {
     (0..s.len() / 2)
         .map(|i| {
@@ -47,20 +49,25 @@ fn unhex(s: &str) -> Result<Vec<u8>> {
         })
         .collect()
 }
+/// hex text as exactly N bytes
 fn arr<const N: usize>(s: &str) -> Result<[u8; N]> {
     unhex(s)?
         .try_into()
         .map_err(|_| anyhow!("expected {N} bytes"))
 }
+/// the wall clock in seconds since 1970
 fn now() -> u64 {
     crate::p2p::now() as u64
 }
+/// the order of the signature group
 fn n() -> BigUint {
     ec::n_order()
 }
+/// 40 little-endian bytes as a number (a point lock's secret or an offset)
 fn scalar(b: &[u8; 40]) -> BigUint {
     BigUint::from_bytes_le(b)
 }
+/// a fresh non-zero secret scalar from the operating system's random source (64 random bytes reduced mod n)
 fn rand_scalar() -> BigUint {
     loop {
         let mut b = [0u8; 64];
@@ -71,15 +78,19 @@ fn rand_scalar() -> BigUint {
         }
     }
 }
+/// the encoded point k*G of a scalar
 fn point_of(k: &BigUint) -> [u8; 41] {
     mint::encode_point(ec::mul_g(&ec::params(), k))
 }
+/// a channel id as hex
 fn id_hex(id: &[u8; 32]) -> String {
     hex(id)
 }
 
 // ------------------------------------------------------------------ the onion
 const MAC: usize = 16;
+/// the onion's key stream: SHA-256("Zen-onion-ks", shared secret, counter) for counter 0, 1, 2, ... until `len` bytes.
+/// REVIEW: home-made stream cipher, same construction as in transport.rs.
 fn keystream(ss: &[u8; 32], len: usize) -> Vec<u8> {
     let mut out = vec![];
     let mut ctr = 0u32;
@@ -94,6 +105,8 @@ fn keystream(ss: &[u8; 32], len: usize) -> Vec<u8> {
     out.truncate(len);
     out
 }
+/// the secret a hop shares with the sender: SHA-256 of the label "Zen-onion-ss" and the encoded point sk*pt.
+/// REVIEW: `pt` comes from the onion; `mint::decode_point` must refuse points outside the group.
 fn shared(sk: &BigUint, pt: &[u8; 41]) -> Result<[u8; 32]> {
     let q = ec::mul(mint::decode_point(pt)?, sk);
     let mut h = Sha256::new();
@@ -101,6 +114,7 @@ fn shared(sk: &BigUint, pt: &[u8; 41]) -> Result<[u8; 32]> {
     h.update(mint::encode_point(q));
     Ok(h.finalize().into())
 }
+/// the onion layer's MAC: the first MAC bytes of SHA-256("Zen-onion-mac", shared secret, ciphertext). REVIEW: a hash used as a MAC, not HMAC.
 fn mac(ss: &[u8; 32], ct: &[u8]) -> [u8; MAC] {
     let mut h = Sha256::new();
     h.update(b"Zen-onion-mac");
@@ -123,6 +137,7 @@ pub enum Hop {
     Final { amount: u64 },
 }
 impl Hop {
+    /// a hop's instructions as bytes: a kind byte, then the fields of `Forward` (channel, amount, expiry time, offset) or `Final` (amount)
     fn encode(&self) -> Vec<u8> {
         match self {
             Hop::Forward {
@@ -223,6 +238,8 @@ pub struct Cfg {
     pub guard_wait: u64,
 }
 impl Cfg {
+    /// read node.conf: `key value` lines for the node's name, listening address, the chains it serves (node and API addresses),
+    /// its fees, safety margin and exchange prices
     pub fn parse(t: &str) -> Result<Cfg> {
         let mut c = Cfg {
             name: "node".into(),
@@ -339,15 +356,18 @@ pub struct RNode {
 }
 type Node = Arc<RNode>;
 
+/// open a sealed answer from a peer (a thin wrapper over `transport::open_answer`)
 fn open_answer_from(call: &crate::transport::Call, v: &Value) -> Result<Value> {
     crate::transport::open_answer(call, v)
 }
+/// the public key of the channel's other side
 fn peer_key(c: &Chan) -> [u8; 41] {
     if c.role_a { c.key_b } else { c.key_a }
 }
 const MAX_ANSWER: u64 = 4 << 20;
 /// connections the node serves at once (each has its own thread)
 const MAX_WIRE_CONNS: usize = 64;
+/// one plain request to a routing node: connect (5 s), send one JSON line, read one JSON line (60 s). Used for local commands.
 fn rpc(addr: &str, req: &Value) -> Result<Value> {
     let sa: std::net::SocketAddr = addr.parse().map_err(|_| anyhow!("bad address {addr}"))?;
     let mut s = TcpStream::connect_timeout(&sa, Duration::from_secs(5))?;
@@ -360,6 +380,7 @@ fn rpc(addr: &str, req: &Value) -> Result<Value> {
 }
 
 impl RNode {
+    /// open a routing node from its folder: node.conf, wallet.key and the channels/ folder (created if missing)
     pub fn open(dir: &Path) -> Result<RNode> {
         let cfg = Cfg::parse(&std::fs::read_to_string(dir.join("node.conf"))?)?;
         let wallet = Wallet::load(&dir.join("wallet.key"))?;
@@ -376,6 +397,7 @@ impl RNode {
             log: Mutex::new(vec![]),
         })
     }
+    /// log a line to stderr and keep the last 200 lines for the status command
     fn say(&self, s: String) {
         eprintln!("[{}] {s}", self.cfg.name);
         let mut l = self.log.lock().unwrap();
@@ -384,9 +406,11 @@ impl RNode {
             l.remove(0);
         }
     }
+    /// this node's public key, encoded
     fn pubkey(&self) -> [u8; 41] {
         mint::encode_point(self.wallet.key.a)
     }
+    /// this node's secret key as a number (for the Diffie-Hellman steps of the onion and the transport)
     fn secret(&self) -> BigUint {
         let l = self.wallet.key.secret_limbs();
         let mut b = vec![];
@@ -395,6 +419,7 @@ impl RNode {
         }
         BigUint::from_bytes_le(&b)
     }
+    /// the file a channel is stored in: channels/<id hex>.chan
     fn chan_path(&self, id: &[u8; 32]) -> PathBuf {
         self.dir
             .join("channels")
@@ -494,6 +519,8 @@ impl RNode {
         ));
         Ok(op)
     }
+    /// a peer asks us to co-sign a joint close. We sign only when the channel is two-way, has no point lock waiting, the peer names exactly
+    /// the state we hold, and its own close signature verifies.
     fn on_closesign(&self, req: &Value) -> Result<Value> {
         let id: [u8; 32] = arr(req["chan"].as_str().unwrap_or(""))?;
         let _g = self.mu.lock().unwrap();
@@ -537,9 +564,11 @@ impl RNode {
             crate::transport::seal_request(&self.secret(), &self.wallet.key, server, req, now())?;
         open_answer_from(&call, &rpc(addr, &wire)?)
     }
+    /// load a channel by id
     fn load(&self, id: &[u8; 32]) -> Result<Chan> {
         Chan::load(&self.chan_path(id))
     }
+    /// every channel in the channels/ folder that parses
     fn all_chans(&self) -> Vec<Chan> {
         let mut v = vec![];
         if let Ok(rd) = std::fs::read_dir(self.dir.join("channels")) {
@@ -568,14 +597,17 @@ impl RNode {
             now(),
         ))
     }
+    /// turn an expiry time into a block height on `chain` (rounded up, at least two blocks ahead), using the chain's height and block time
     fn expiry_height(&self, chain: u8, expiry_time: u64) -> Result<u64> {
         let (h, bs, t) = self.clock(chain)?;
         Ok(h + ((expiry_time.saturating_sub(t) + bs - 1) / bs).max(2))
     }
+    /// turn an expiry height back into an approximate time
     fn expiry_time(&self, chain: u8, expiry_height: u64) -> Result<u64> {
         let (h, bs, t) = self.clock(chain)?;
         Ok(t + expiry_height.saturating_sub(h) * bs)
     }
+    /// the node's public description: name, key, address, fees, prices, and its channels with both balances
     fn info(&self) -> Value {
         let chans: Vec<Value> = self.all_chans().iter().map(|c| json!({"id": id_hex(&c.id), "chain": c.chain, "oneway": c.oneway, "a": hex(&c.key_a), "b": hex(&c.key_b), "peer_addr": c.peer_addr,
             "mine": c.mine(), "theirs": c.theirs(), "locks": c.locks.len()})).collect();
@@ -669,6 +701,8 @@ impl RNode {
         });
         Ok(json!({"ack": hex(&ack)}))
     }
+    /// what to do after a peer's proposal was accepted. A new lock: try to forward the payment, and give the lock back if that fails.
+    /// A lock that went: if its secret is now known, use it upstream (`opened`); otherwise tell upstream that the payment failed.
     fn after_accept(
         self: &Arc<Self>,
         id: [u8; 32],
@@ -821,6 +855,7 @@ impl RNode {
             }
         }
     }
+    /// settle a point lock on channel `id` by revealing its secret `t` (the amount moves to the receiver)
     fn fulfil_lock(self: &Arc<Self>, id: [u8; 32], point: &[u8; 41], t: [u8; 40]) -> Result<()> {
         let p = *point;
         self.exchange(&id, None, &|c: &mut Chan| {
@@ -832,6 +867,7 @@ impl RNode {
             c.fulfil(&self.wallet, i, t)
         })
     }
+    /// cancel a point lock on channel `id` (the amount returns to the payer)
     fn give_back(self: &Arc<Self>, id: [u8; 32], point: &[u8; 41]) -> Result<()> {
         let p = *point;
         self.exchange(&id, None, &|c: &mut Chan| {
@@ -870,6 +906,7 @@ impl RNode {
             ));
         }
     }
+    /// a payment we forwarded did not go through: give the incoming lock back so nobody upstream loses money
     fn failed_downstream(self: &Arc<Self>, out_point: &[u8; 41], why: &str) {
         let fwd = self.fwds.lock().unwrap().remove(out_point);
         if let Some(f) = fwd {
@@ -969,6 +1006,7 @@ impl RNode {
             .collect();
         type Path = Vec<(String, String, String, u8)>; // (chan id, from, to, chain)
         let mut best: Option<(u64, Path, Vec<u64>)> = None;
+        /// depth-first search that collects every path of at most five channels from `cur` to `dest`
         fn dfs(
             me: &str,
             dest: &str,
@@ -1083,6 +1121,8 @@ impl RNode {
             .map(|(i, (id, f, t, ch))| Ok((arr::<32>(id)?, f.clone(), t.clone(), *ch, amts[i])))
             .collect()
     }
+    /// pay an invoice ("zeninv:..." with the receiver's point, amount, chain and node): find a route, build the onion, place the first lock
+    /// and wait for the secret or a failure
     fn pay(self: &Arc<Self>, invoice: &str) -> Result<Value> {
         let v: Vec<&str> = invoice.split(':').collect();
         if v.len() != 5 || v[0] != "zeninv" {
@@ -1195,6 +1235,8 @@ impl RNode {
         }
         Ok(())
     }
+    /// answer one request. Channel messages (prop, sync, closesign) are accepted only from the channel's other side (`authz`);
+    /// management commands (close, invoice, pay, status...) only from a connection on loopback.
     fn handle(self: &Arc<Self>, req: &Value, local: bool, caller: Option<[u8; 41]>) -> Value {
         let r: Result<Value> = (|| match req["t"].as_str().unwrap_or("") {
             "info" if local || caller.is_some() => Ok(self.info()),
@@ -1271,6 +1313,8 @@ impl RNode {
     }
 }
 
+/// `rnode run <dir>`: listen for peers and local commands (at most MAX_WIRE_CONNS connections), and run the guard thread: it answers an old-state
+/// close, settles when the window is over, and closes on chain when a point lock nears its expiry
 pub fn run(dir: &Path) -> Result<()> {
     let node: Node = Arc::new(RNode::open(dir)?);
     let l = TcpListener::bind(&node.cfg.listen)?;
@@ -1350,6 +1394,7 @@ pub fn run(dir: &Path) -> Result<()> {
         std::thread::spawn(move || {
             struct Done(Arc<std::sync::atomic::AtomicUsize>);
             impl Drop for Done {
+                /// one fewer open connection
                 fn drop(&mut self) {
                     self.0.fetch_sub(1, SeqCst);
                 }
@@ -1373,16 +1418,19 @@ pub fn run(dir: &Path) -> Result<()> {
     Ok(())
 }
 trait LimitedLine {
+    /// cap what one request line may carry
     fn take_line_limited(self) -> std::io::Take<Self>
     where
         Self: Sized + std::io::Read;
 }
 impl<R: std::io::Read> LimitedLine for BufReader<R> {
+    /// at most 1 MB per request line, so a peer cannot fill memory with an endless line
     fn take_line_limited(self) -> std::io::Take<Self> {
         std::io::Read::take(self, 1 << 20)
     }
 }
 
+/// the `rnode` commands: run, add-channel, invoice, pay, close, sync, status
 pub fn rnode_main() -> Result<()> {
     let a: Vec<String> = std::env::args().collect();
     let arg = |i: usize, what: &str| a.get(i).cloned().ok_or_else(|| anyhow!("missing {what}"));

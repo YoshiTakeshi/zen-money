@@ -40,7 +40,7 @@ Or use the container (Docker Desktop, arm64): `docker build -t zen .` then `dock
 ```
 cargo test --release
 ```
-About 25 minutes on 2 cores in the sandbox; expect less on an M4. Expected: 139 passed, 0 failed, 2 ignored.
+About 25 minutes on 2 cores in the sandbox; expect less on an M4. Expected: 142 passed, 0 failed, 2 ignored.
 
 ## 5. Real Groth16 stamps (optional, heavy)
 Needs Go 1.26.8 or newer (`brew install go`) and about 6 GB of RAM for setup, 2 GB of disk for the proving key (your 24 GB is enough).

@@ -34,6 +34,7 @@ pub struct Rate {
     pub last: u64,
 }
 
+/// the price of one filled order: what was wanted per unit sold, in fixed point (multiplied by SCALE); a sale of 0 counts as 1 to avoid dividing by zero
 pub fn price_of(f: &Fill) -> u128 {
     f.want_amt as u128 * SCALE / f.sell.max(1) as u128
 }
@@ -141,6 +142,7 @@ pub fn market_main() -> Result<()> {
         }
     }
 }
+/// the API's view of the market: the official rate for each wanted chain (1..3) that has one, the fixed-point scale and the tape length
 pub fn fills_json(tape: &[Fill], now: u64) -> Value {
     let rates: Vec<Value> = (1..=3u8).filter_map(|w| official(tape, w, now).map(|r| json!({"want_chain": w, "price": r.price.to_string(), "fills": r.fills, "volume": r.volume.to_string(), "last_height": r.last}))).collect();
     json!({"rates": rates, "scale": SCALE.to_string(), "tape_len": tape.len()})

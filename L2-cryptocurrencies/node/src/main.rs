@@ -81,6 +81,7 @@ type C = PoseidonGoldilocksConfig;
 type F = <C as GenericConfig<D>>::F;
 pub const DEPTH: usize = 32;
 
+/// this process's peak memory in MB (from /proc/self/status; 0 where that file does not exist), for the benchmark output
 fn peak_mb() -> f64 {
     let s = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
     for l in s.lines() {
@@ -92,6 +93,7 @@ fn peak_mb() -> f64 {
     0.0
 }
 
+/// a Merkle node: Poseidon of the left and right child hashes
 fn h2(l: HashOut<F>, r: HashOut<F>) -> HashOut<F> {
     let mut v = l.elements.to_vec();
     v.extend_from_slice(&r.elements);
@@ -133,6 +135,7 @@ impl Acct {
         }
     }
 }
+/// the hash of an account leaf: Poseidon over the key hash, balance, nonce and the five "counts once" fields (11 elements)
 fn leaf_hash(a: &Acct) -> HashOut<F> {
     let mut v = a.pk.to_vec();
     v.push(F::from_canonical_u64(a.bal));
@@ -149,6 +152,7 @@ struct Tree {
     defaults: Vec<HashOut<F>>,
 }
 impl Tree {
+    /// an empty sparse tree of depth DEPTH; `defaults[l]` is the hash of an empty subtree of height l
     fn new() -> Self {
         let mut defaults = vec![PoseidonHash::hash_no_pad(&[F::ZERO; 11])];
         for i in 0..DEPTH {
@@ -160,15 +164,19 @@ impl Tree {
             defaults,
         }
     }
+    /// the node at (level, index), or the empty-subtree hash when nothing was stored there
     fn get(&self, lvl: usize, idx: u64) -> HashOut<F> {
         *self.nodes.get(&(lvl, idx)).unwrap_or(&self.defaults[lvl])
     }
+    /// the tree's root
     fn root(&self) -> HashOut<F> {
         self.get(DEPTH, 0)
     }
+    /// the sibling hashes from leaf `idx` up to the root (the Merkle path)
     fn path(&self, idx: u64) -> Vec<HashOut<F>> {
         (0..DEPTH).map(|l| self.get(l, (idx >> l) ^ 1)).collect()
     }
+    /// replace leaf `idx` and recompute the hashes on its path to the root
     fn set(&mut self, idx: u64, leaf: HashOut<F>) {
         self.nodes.insert((0, idx), leaf);
         let mut cur = leaf;
@@ -189,6 +197,8 @@ impl Tree {
 fn hash_t(b: &mut CircuitBuilder<F, D>, v: Vec<Target>) -> HashOutTarget {
     b.hash_n_to_hash_no_pad::<PoseidonHash>(v)
 }
+/// in-circuit: the root reached from `leaf` along `sibs`, where bit l says whether the current node is the right child at level l.
+/// REVIEW: the left/right choice is done by arithmetic on the bit, so it is only a choice if the caller has constrained every bit to 0 or 1.
 fn root_from(
     b: &mut CircuitBuilder<F, D>,
     leaf: HashOutTarget,
@@ -210,6 +220,7 @@ fn root_from(
     }
     cur
 }
+/// the hash of an empty account leaf (eleven zeros)
 fn empty_leaf() -> HashOut<F> {
     PoseidonHash::hash_no_pad(&[F::ZERO; 11])
 }
@@ -221,6 +232,7 @@ const NPI: usize = 16;
 /// verifier-data public values after them (circuit digest 4 + constants cap 16 x 4)
 const VDPI: usize = 68;
 
+/// constrain two hashes to be equal when `en` is true (no constraint when it is false)
 fn connect_hash_if(
     b: &mut CircuitBuilder<F, D>,
     en: BoolTarget,
@@ -242,6 +254,7 @@ fn imply_zero(b: &mut CircuitBuilder<F, D>, c: BoolTarget, x: Target) {
     let m = b.mul(x, c.target);
     b.assert_zero(m);
 }
+/// choose the constant hash `x` when `c` is true, the target `y` otherwise
 fn select_hash_c(
     b: &mut CircuitBuilder<F, D>,
     c: BoolTarget,
@@ -286,12 +299,15 @@ fn settle_t(
     let used1 = b.select(same, used, zero);
     (rest1, used1, rd1, p)
 }
+/// witness for an account's five "counts once" fields
 fn set_peg(pw: &mut PartialWitness<F>, t: &[Target; 5], a: &Acct) -> Result<()> {
     for (t, v) in t.iter().zip([a.rest, a.used, a.fd, a.rd, a.up]) {
         pw.set_target(*t, F::from_canonical_u64(v))?;
     }
     Ok(())
 }
+/// add no-op gates until the circuit has more than half of 2^degree_bits gates, so it is padded to exactly that size
+/// (every leaf of a family must have the same shape for the universal merge)
 fn pad_to(b: &mut CircuitBuilder<F, D>, degree_bits: usize) {
     while b.num_gates() <= (1usize << degree_bits) / 2 {
         b.add_gate(NoopGate, vec![]);
@@ -313,6 +329,8 @@ fn msg_native(s_pk: &[F; 4], r_pk: &[F; 4], amt: u64, fee: u64, nonce: u64, clos
 }
 /// signed-payment entries per slot, hashed by both leaves: [en, sender x4, receiver x4, amount, fee, nonce, close]
 const SIG_ENTRY: usize = 13;
+/// the hash a signature leaf publishes: Poseidon over its used slots (a 1, sender key hash, receiver, amount, fee, nonce, close flag),
+/// zero padding up to `slots` entries, then the prover's address. The state leaf recomputes it, which ties the two leaves together.
 fn sig_hash_native(slots: usize, pays: &[&Pay], prover: &[F; 4]) -> HashOut<F> {
     let mut v = vec![];
     for p in pays {
@@ -354,6 +372,9 @@ struct SigCircuit {
     slots: Vec<SigSlotT>,
 }
 
+/// BUILD THE SIGNATURE LEAF for `n` slots: per used slot a Schnorr signature check on the payment message, range checks on amount,
+/// fee and nonce, and the fee limits (at least 0.01% and at most 6% of amount + fee, plus the limits tied to S);
+/// then one public hash over all slots (see `sig_hash_native`). REVIEW: same notes as `opcirc::build_op`.
 fn build_sig(n: usize, prm: &ec::Params) -> SigCircuit {
     let mut b = CircuitBuilder::<F, D>::new(CircuitConfig::standard_recursion_config());
     ec::dbladd_reset();
@@ -489,6 +510,8 @@ struct StateCircuit {
     slots: Vec<StSlotT>,
 }
 
+/// BUILD THE STATE LEAF for `n` slots: verifies a signature leaf's proof inside, then applies each payment to the account tree
+/// (sender and receiver Merkle updates, balance and nonce rules, credits), padded to the family's common shape.
 fn build_state(
     n: usize,
     sig: &CircuitData<F, C, D>,
@@ -743,6 +766,7 @@ fn build_state(
     }
 }
 
+/// a circuit's verifier data as a flat list of targets (circuit digest, then the Merkle cap of its constants)
 fn flat_vd(vd: &VerifierCircuitTarget) -> Vec<Target> {
     let mut v = vd.circuit_digest.elements.to_vec();
     for h in &vd.constants_sigmas_cap.0 {
@@ -861,6 +885,8 @@ pub(crate) struct Family {
     pub fact: factorycirc::FactoryLeaf,
     pub node: Node,
 }
+/// build the leaves that the universal merge accepts (state leaf and the four operation leaves) with one common gate set and size,
+/// and the merge node over them. `st0` reuses a state leaf that was already built.
 pub(crate) fn build_family(
     n: usize,
     sig: &CircuitData<F, C, D>,
@@ -960,6 +986,7 @@ pub(crate) fn build_family(
         }
     }
 }
+/// the union of two gate lists, without duplicates (by gate id)
 fn gate_union(a: &[GateRef<F, D>], b: &[GateRef<F, D>]) -> Vec<GateRef<F, D>> {
     let mut out: Vec<GateRef<F, D>> = a.to_vec();
     for g in b {
@@ -977,6 +1004,7 @@ fn build_wrap_node(
 ) -> (CircuitData<F, C, D>, ProofWithPublicInputsTarget<D>) {
     build_wrap_node_cfg(node, CircuitConfig::standard_recursion_config())
 }
+/// `build_wrap_node` with a chosen circuit configuration
 fn build_wrap_node_cfg(
     node: &CircuitData<F, C, D>,
     cfg: CircuitConfig,
@@ -993,6 +1021,8 @@ fn build_wrap_node_cfg(
     bld.register_public_inputs(&pis);
     (bld.build::<C>(), pt)
 }
+/// the standard recursion configuration with other FRI settings (rate bits, query rounds, proof-of-work bits).
+/// REVIEW: these three numbers set the conjectured soundness of the proofs made with this configuration.
 fn small_cfg(rate_bits: usize, queries: usize, pow: u32) -> CircuitConfig {
     let mut c = CircuitConfig::standard_recursion_config();
     c.fri_config.rate_bits = rate_bits;
@@ -1000,6 +1030,7 @@ fn small_cfg(rate_bits: usize, queries: usize, pow: u32) -> CircuitConfig {
     c.fri_config.proof_of_work_bits = pow;
     c
 }
+/// witness for one in-circuit signature check: public key, the point R and the scalar s
 fn set_sig(
     pw: &mut PartialWitness<F>,
     st: &ec::SigT,
@@ -1015,6 +1046,7 @@ fn set_sig(
     }
     Ok(())
 }
+/// a 256-bit secret given as four u64 words (little-endian) as a big integer
 fn key_big(k: &[u64; 4]) -> BigUint {
     BigUint::from_slice(
         &k.iter()
@@ -1022,6 +1054,8 @@ fn key_big(k: &[u64; 4]) -> BigUint {
             .collect::<Vec<u32>>(),
     )
 }
+/// a Schnorr signature made outside the circuit, checked with the native model of the circuit before it is returned.
+/// REVIEW: the nonce comes from the given random generator. This signer serves benchmarks and devnet keys; wallets sign in mint.rs.
 fn sign_native(
     prm: &ec::Params,
     sa: &Acct,
@@ -1057,6 +1091,7 @@ struct Pay {
     corrupt: bool,
     tag: &'static str,
 }
+/// a fresh test account with a random key from the given generator
 fn new_acct(prm: &ec::Params, krng: &mut rand::rngs::StdRng, bal: u64, nonce: u64) -> Acct {
     let k: [u64; 4] = krng.r#gen();
     let a = ec::mul_g(prm, &key_big(&k));
@@ -1073,15 +1108,18 @@ fn new_acct(prm: &ec::Params, krng: &mut rand::rngs::StdRng, bal: u64, nonce: u6
         k,
     }
 }
+/// a proof's size in kB
 fn size_kb(p: &ProofWithPublicInputs<F, C, D>) -> f64 {
     p.to_bytes().len() as f64 / 1024.0
 }
+/// an unsigned number from an environment variable, or the default when it is unset or does not parse
 fn env_u64(k: &str, d: u64) -> u64 {
     std::env::var(k)
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(d)
 }
+/// a scattered tree index for test account number i (multiplicative hashing into the 2^DEPTH leaves)
 fn idx_of(i: u64) -> u64 {
     (i * 2654435761) & ((1u64 << DEPTH) - 1)
 }
@@ -1486,6 +1524,8 @@ fn mint_bench() -> Result<()> {
     Ok(())
 }
 
+/// the command-line entry point: dispatches `node`, `wallet`, `net`, `chan`, `rnode`, `market`, `mint`, `seal`, `payouts`, `g16verify`;
+/// with no command it runs the proving benchmark `zenproof <slots per leaf> <leaves>`
 fn main() -> Result<()> {
     if std::env::args().nth(1).as_deref() == Some("mint") {
         return mint_bench();

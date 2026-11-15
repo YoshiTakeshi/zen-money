@@ -21,6 +21,7 @@ pub struct NetConf {
     pub seeds: Vec<String>,
 }
 
+/// the chain id of a name: yen = 1, ken = 2, jen = 3 (case ignored); anything else is an error
 pub fn chain_id(name: &str) -> Result<u8> {
     match name.to_ascii_lowercase().as_str() {
         "yen" => Ok(1),
@@ -29,6 +30,7 @@ pub fn chain_id(name: &str) -> Result<u8> {
         o => bail!("chain must be yen, ken or jen, not {o:?}"),
     }
 }
+/// the name of a chain id (1 = yen, 2 = ken, anything else = jen)
 pub fn chain_name(id: u8) -> &'static str {
     match id {
         1 => "yen",
@@ -60,6 +62,7 @@ impl Params {
     }
 }
 
+/// parse a number from a configuration value; the error names the line and the key
 fn num<T: std::str::FromStr>(v: &str, ln: usize, key: &str) -> Result<T>
 where
     T::Err: std::fmt::Display,
@@ -69,6 +72,8 @@ where
 }
 
 impl NetConf {
+    /// parse a net.conf: one `key value` per line, `#` starts a comment. An unknown key, or a key given twice, is an error, so a typing mistake
+    /// cannot silently change a consensus parameter; the values are range-checked afterwards.
     pub fn parse(text: &str) -> Result<NetConf> {
         let mut chain: Option<u8> = None;
         let mut kv: Vec<(usize, String, String)> = vec![];
@@ -136,6 +141,7 @@ impl NetConf {
         c.check()?;
         Ok(c)
     }
+    /// read and parse a net.conf file
     pub fn load(path: &Path) -> Result<NetConf> {
         NetConf::parse(
             &std::fs::read_to_string(path)
@@ -184,6 +190,7 @@ impl NetConf {
         }
         Ok(())
     }
+    /// write the configuration back as net.conf text (the inverse of `parse`); it holds no secrets
     pub fn to_text(&self) -> String {
         let p = &self.params;
         let mut s = format!(
@@ -212,6 +219,7 @@ impl NetConf {
         }
         s
     }
+    /// the genesis allocation: (address, balance) pairs in file order
     pub fn genesis(&self) -> Vec<([F; 4], u64)> {
         self.alloc.clone()
     }

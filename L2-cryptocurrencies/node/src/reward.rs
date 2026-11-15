@@ -139,6 +139,8 @@ pub fn raw_pico(m: Metal, height: u64) -> u64 {
 pub fn miner_part(m: Metal, height: u64, idx: usize) -> u64 {
     miner_part_z(m, height, phi_inv(idx))
 }
+/// the miner's part of a block reward whose random draw is `z`: the whole reward when z <= 0; otherwise the reward recomputed at z scaled down by the
+/// metal's `inv_r` (a 32.32 fixed-point factor), and never more than the whole
 pub fn miner_part_z(m: Metal, height: u64, z: i64) -> u64 {
     let total = reward_pico(m, height, z);
     if z <= 0 {

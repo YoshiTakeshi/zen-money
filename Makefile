@@ -14,7 +14,7 @@ fmt-check:       ## check that the Rust code is formatted
 	cd $(NODE) && cargo fmt --check
 test-fast:       ## the quick tests: header, storage, wire, reward, verifier, wallet (about a minute once built)
 	cd $(NODE) && cargo test --release -- seal:: store:: transport:: reward:: groth16:: tx:: mempool::
-test:            ## every test (25 to 35 minutes on 2 cores; expect 139 passed)
+test:            ## every test (17 to 35 minutes on 2 cores; expect 142 passed)
 	cd $(NODE) && cargo test --release
 test-soundness:  ## the 583 rule-breaking tries against the operation circuits (about 10 minutes)
 	cd $(NODE) && cargo test --release soundness::

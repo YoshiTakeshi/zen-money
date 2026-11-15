@@ -15,6 +15,8 @@ use std::sync::Arc;
 const CHAINS: [u8; 3] = [1, 2, 3];
 const DEFAULT_BASE: u16 = 18440;
 
+/// `net init all <dir> [minters] [wallets]`: write a three-chain test network to a folder: one net.conf per chain, 1 to 4 minter keys
+/// and test wallets funded at genesis on every chain. The .key files are secrets; the net.conf files are not.
 pub fn init_all() -> Result<()> {
     let a: Vec<String> = std::env::args().collect();
     let usage = "usage: net init all <dir> [minters (default 4)] [wallets (default 4)]";
@@ -80,6 +82,8 @@ pub fn init_all() -> Result<()> {
     Ok(())
 }
 
+/// `node serve-all <dir> [base port]`: run Yen, Ken and Jen in one process. Each chain gets its peer port (base + 0..2), Stratum port
+/// (base + 10..12) and local API (base + 20..22). Listening addresses default to loopback (ZEN_BIND, ZEN_API_BIND).
 pub fn serve_all() -> Result<()> {
     let a: Vec<String> = std::env::args().collect();
     let dir = PathBuf::from(

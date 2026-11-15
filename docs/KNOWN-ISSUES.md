@@ -42,7 +42,7 @@ These are documented in [`../L2-cryptocurrencies/node/docs/SECURITY-REVIEW.md`](
 1. **`whitepaper/figs.py` cannot run as shipped.** It reads `whitepaper/data/series.json` and `whitepaper/data/launch.json`, which were never committed. The finished figures are in `whitepaper/figs/`, so the PDF builds; only regenerating figures is blocked.
 2. **The Zen Protocol Specification** that code comments cite as `SPEC x.y` is not in the repository.
 3. **The Go prototypes have no `go.mod`** and were not rebuilt (see their READMEs).
-4. **Not every function has a comment yet.** In the node, 350 previously uncommented functions were documented in the clean-up; 176 remain, mostly in `route.rs` (40), `main.rs` (30), `prover.rs` (19), `channel.rs` (18), `api.rs` (17) and `soundness.rs` (15).
+4. **Comments were written in one pass and need a second pair of eyes.** Every non-test function of the node now has a comment (527 were added in the clean-up). They were written from the code, by reading; a comment that disagrees with the code is a finding, and the code is what counts.
 5. **Layer numbers differ between the repository and the white paper.** The repository counts physical coins as layer 1, the chains as layer 2 and channels as layer 3. The white paper's section titles call channels "L2" and Zen Net "L3". One of the two should change.
 6. **Continuous integration is new and unproven.** `.github/workflows/ci.yml` was written for this layout but has not run on GitHub yet.
 
@@ -56,3 +56,8 @@ Places marked `REVIEW:` in the code. None is a known bug.
 - `transport.rs`: MACs are compared with `!=`, not in constant time.
 - `seal.rs`: `body_root` hashes the stamp without a length prefix (the length is fixed elsewhere).
 - `node.rs`, `locks.rs`, `p2p.rs`: the decoders named as fuzzing targets.
+- `channel.rs`, `route.rs`: their local `unhex` ignores a final odd character instead of refusing it.
+- `channel.rs`: `Chan::bal_b` is a plain subtraction (capacity minus side a minus point locks); check that no accepted state can make it underflow.
+- `route.rs`: the onion uses the same home-made key stream and hash-as-MAC as the transport.
+- `prover.rs`, `main.rs`: the FRI settings (`small_cfg`, `BN_RATE`, `BN_QUERIES`, `BN_POW`) set the soundness level of the outer proofs; the chosen numbers deserve a written justification.
+- `api.rs`: `read_request` parses bytes from any local program or browser page.

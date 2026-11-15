@@ -56,5 +56,5 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with: { workspaces: L2-cryptocurrencies/node }
-      - name: All tests (expect 139 passed, 2 ignored)
+      - name: All tests (expect 142 passed, 2 ignored)
         run: cargo test --release --locked

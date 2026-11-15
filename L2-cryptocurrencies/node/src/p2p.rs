@@ -993,6 +993,7 @@ pub struct Stratum {
 /// ends normally and also while a panic unwinds, so a crash in one connection can never use up the server's connection limit.
 struct Slot(Arc<AtomicU64>);
 impl Drop for Slot {
+    /// give the place back: one fewer active connection
     fn drop(&mut self) {
         self.0.fetch_sub(1, Ordering::SeqCst);
     }

@@ -32,6 +32,7 @@ pub struct HeaderChain {
     verifier: Arc<dyn StampVerifier + Send + Sync>,
 }
 impl HeaderChain {
+    /// an empty view of another chain: its parameters, its genesis root and a verifier for its stamps. Headers are added one by one, each fully checked.
     pub fn new(
         p: Params,
         genesis_root: [u64; 4],
@@ -46,6 +47,7 @@ impl HeaderChain {
             verifier: Arc::from(verifier),
         }
     }
+    /// number of headers held (the followed chain's height as we know it)
     pub fn height(&self) -> u64 {
         self.hdrs.len() as u64
     }
@@ -53,15 +55,18 @@ impl HeaderChain {
     pub fn work(&self) -> u128 {
         self.hdrs.last().map_or(0, |h| h.work_total)
     }
+    /// hash of the newest header, or the genesis hash when there is none yet
     fn tip_hash(&self) -> [u8; 32] {
         self.hdrs.last().map_or(self.genesis_hash, |h| h.hash)
     }
+    /// what the next header must build on: difficulty bits, retarget window start and count, and the state root after the newest header
     fn state_after(&self) -> (u32, u32, u64, [u64; 4]) {
         match self.hdrs.last() {
             Some(h) => (h.bits_after, h.win_start_after, h.win_n_after, h.root),
             None => (self.p.bits0, self.p.genesis_time, 0, self.genesis_root),
         }
     }
+    /// block hash at height `h` (height 0 = the genesis hash)
     pub fn hash_at(&self, h: u64) -> Option<[u8; 32]> {
         if h == 0 {
             Some(self.genesis_hash)
@@ -69,6 +74,7 @@ impl HeaderChain {
             self.hdrs.get(h as usize - 1).map(|x| x.hash)
         }
     }
+    /// the header at height `h`, if we have it (there is no header for height 0)
     pub fn header(&self, h: u64) -> Option<&Hdr> {
         if h == 0 {
             None
@@ -76,6 +82,7 @@ impl HeaderChain {
             self.hdrs.get(h as usize - 1)
         }
     }
+    /// state root after block `h` (height 0 = the genesis root)
     pub fn root_at(&self, h: u64) -> Option<[u64; 4]> {
         if h == 0 {
             Some(self.genesis_root)
@@ -177,6 +184,7 @@ impl HeaderChain {
         }
         Ok(added)
     }
+    /// forget every header above height `h` (the followed chain reorganised)
     pub fn rollback_to(&mut self, h: u64) {
         self.hdrs.truncate(h as usize);
     }
@@ -343,6 +351,7 @@ impl Observer {
 }
 
 impl crate::locks::CrossHeaders for Observer {
+    /// hash and time of a block of another chain, as the lock rules ask for it
     fn header(&self, chain: u8, height: u64) -> Option<([u8; 32], u32)> {
         self.views
             .lock()
@@ -351,6 +360,7 @@ impl crate::locks::CrossHeaders for Observer {
             .header(height)
             .map(|x| (x.hash, x.ntime))
     }
+    /// the height we have reached on another chain, if we follow it
     fn tip_height(&self, chain: u8) -> Option<u64> {
         self.views.lock().unwrap().get(&chain).map(|hc| hc.height())
     }

@@ -32,9 +32,11 @@ const MAX_BODY: usize = 200 * 1024; // an order claim carries a block as proof
 const IO_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_LIST: usize = 100;
 
+/// bytes as lower-case hex
 fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
+/// hex to bytes; odd length, non-ASCII text or a non-hex digit is an error (never a panic: this text comes from HTTP requests)
 fn unhex(s: &str) -> Result<Vec<u8>> {
     if s.len() % 2 != 0 || !s.is_ascii() {
         bail!("bad hex");
@@ -47,6 +49,7 @@ fn unhex(s: &str) -> Result<Vec<u8>> {
 pub fn grams(units: u64) -> String {
     format!("{}.{:09}", units / 1_000_000_000, units % 1_000_000_000)
 }
+/// display name and metal of a chain id (1 = Yen/gold, 2 = Ken/silver, anything else = Jen/copper)
 fn chain_name(chain: u8) -> (&'static str, &'static str) {
     match chain {
         1 => ("Yen", "gold"),
@@ -129,6 +132,8 @@ fn asset(path: &str) -> Option<(&'static str, &'static str)> {
         _ => None,
     }
 }
+/// send a page asset (HTML, script, style) with strict browser headers: no caching, no content sniffing, no framing,
+/// and a Content-Security-Policy that allows only the node's own files
 fn respond_asset(mut s: &TcpStream, ctype: &str, body: &str) -> std::io::Result<()> {
     let head = format!(
         "HTTP/1.1 200 OK\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\n\
@@ -139,6 +144,7 @@ Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'
     s.write_all(body.as_bytes())
 }
 
+/// send a JSON answer with the HTTP status line for `code`
 fn respond(mut s: &TcpStream, code: u16, body: &Value) -> std::io::Result<()> {
     let text = match code {
         200 => "OK",
@@ -170,6 +176,8 @@ struct Req {
     body: Vec<u8>,
 }
 
+/// read one HTTP request with hard limits (head at most MAX_HEAD bytes, a bounded body); anything malformed or too large gives an
+/// HTTP error code and a short reason. REVIEW: a fuzzing target (bytes from any local program or browser page).
 fn read_request(s: &mut TcpStream) -> Result<Req, (u16, &'static str)> {
     let mut buf = vec![];
     let mut tmp = [0u8; 2048];
@@ -264,6 +272,7 @@ fn host_ok(host: &str, port: u16) -> bool {
         .chain(extra.split(',').map(str::trim).filter(|x| !x.is_empty()))
         .any(|n| h == *n || h == format!("{n}:{port}"))
 }
+/// true when the Authorization header is "Bearer <token>" with the right token; compared without stopping at the first different byte
 fn token_ok(auth: &str, token: &str) -> bool {
     let Some(t) = auth.strip_prefix("Bearer ") else {
         return false;
@@ -272,6 +281,8 @@ fn token_ok(auth: &str, token: &str) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |d, (x, y)| d | (x ^ y)) == 0
 }
 
+/// one HTTP connection: timeouts, read the request, refuse a Host header that is not this node on localhost (blocks DNS rebinding),
+/// serve a page asset for GET, otherwise route the API call
 fn serve(net: &Net, token: &str, port: u16, mut s: TcpStream) -> std::io::Result<()> {
     s.set_read_timeout(Some(IO_TIMEOUT))?;
     s.set_write_timeout(Some(IO_TIMEOUT))?;
@@ -295,6 +306,8 @@ fn serve(net: &Net, token: &str, port: u16, mut s: TcpStream) -> std::io::Result
     respond(&s, code, &body)
 }
 
+/// the API's routing table. Every GET endpoint is read-only and open; the two POST endpoints that submit something (`/api/op`, `/api/pay`)
+/// need the bearer token. Returns the HTTP status and the JSON answer.
 fn route(net: &Net, token: &str, r: &Req) -> (u16, Value) {
     let seg: Vec<&str> = r.path.trim_matches('/').split('/').collect();
     let q = |k: &str| {
@@ -426,6 +439,7 @@ fn route(net: &Net, token: &str, r: &Req) -> (u16, Value) {
     }
 }
 
+/// `GET /api/status`: chain, height, best block, difficulty, fee pool, pending rewards, recent reorgs and similar figures for the explorer
 fn status(net: &Net) -> Value {
     let n = net.node.lock().unwrap();
     let c = n.tip();
@@ -452,6 +466,7 @@ fn status(net: &Net) -> Value {
     })
 }
 
+/// a block as JSON for the explorer: header fields, payment count, fees, S, tickets, state root, taken from its public values
 fn block_json(blk: &Block, main: bool) -> Value {
     let pv = &blk.pubvalues;
     let hash = blk.hash();
@@ -463,6 +478,7 @@ fn block_json(blk: &Block, main: bool) -> Value {
         "stamp_bytes": blk.stamp.len(), "data_bytes": blk.data.len(), "size_bytes": blk.encode().len(), "coinbase": hex(&blk.coinbase),
     })
 }
+/// `GET /api/blocks?limit=&before=`: the newest blocks of the best chain, newest first, at most `limit`, below height `before` if given
 fn blocks(net: &Net, limit: usize, before: Option<u64>) -> Value {
     let n = net.node.lock().unwrap();
     let top = n.tip().height;
@@ -479,6 +495,7 @@ fn blocks(net: &Net, limit: usize, before: Option<u64>) -> Value {
     }
     json!({"height": top, "blocks": out})
 }
+/// `GET /api/block/<id>`: one block by 64-digit hash (any known block, with a flag saying whether it is on the best chain) or by height
 fn block(net: &Net, id: &str) -> Option<Value> {
     let n = net.node.lock().unwrap();
     if id.len() == 64 {
@@ -493,6 +510,7 @@ fn block(net: &Net, id: &str) -> Option<Value> {
     let h = n.hash_at(height)?;
     Some(block_json(&n.block(&h)?, true))
 }
+/// `GET /api/account/<address>`: balance and nonce at the tip, and the next nonce a wallet should use given what is waiting in the pool
 fn account(net: &Net, addr: &[crate::F; 4]) -> Value {
     let n = net.node.lock().unwrap();
     let c = n.tip();
@@ -502,6 +520,7 @@ fn account(net: &Net, addr: &[crate::F; 4]) -> Value {
     let next = net.pool.lock().unwrap().next_nonce(c, addr);
     json!({"address": address_string(addr), "found": found, "balance": bal, "balance_g": grams(bal), "nonce": nonce, "next_nonce": next.unwrap_or(nonce), "height": c.height})
 }
+/// `GET /api/mempool`: the waiting payments, at most `limit` of them
 fn mempool(net: &Net, limit: usize) -> Value {
     let p = net.pool.lock().unwrap();
     let list: Vec<Value> = p.list(limit).into_iter().map(|(id, t, from)| json!({"id": hex(&id), "from": address_string(&from), "to": address_string(&t.to), "amount": t.amt,
@@ -667,10 +686,13 @@ fn channels(net: &Net, who: Option<[crate::F; 4]>) -> Value {
     list.sort_by_key(|(s, _)| *s);
     json!({"count": list.len(), "channels": list.into_iter().map(|(_, v)| v).collect::<Vec<_>>()})
 }
+/// `GET /api/peers`: connected peers and the number of known peer addresses
 fn peers(net: &Net) -> Value {
     let list: Vec<Value> = net.peer_list().into_iter().map(|(ip, inbound, addr)| json!({"ip": ip.to_string(), "inbound": inbound, "listens_on": addr.map(|a| a.to_string())})).collect();
     json!({"count": list.len(), "known_addresses": net.known_addr_count(), "peers": list})
 }
+/// `POST /api/pay`: take {"tx": hex of a signed payment}, check its size, parse it and hand it to the node's pool; the signature and
+/// all rules are checked there, as for a payment that arrives from a peer
 fn pay(net: &Net, body: &[u8]) -> Result<Value, (u16, String)> {
     let v: Value =
         serde_json::from_slice(body).map_err(|_| (400, "the body is not JSON".to_string()))?;

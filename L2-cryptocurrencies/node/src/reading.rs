@@ -28,6 +28,7 @@ pub const RECENT_S: usize = 8;
 pub const ANCHOR_UP: u64 = 75;
 pub const ANCHOR_DOWN: u64 = 74;
 
+/// integer square root (Newton's method), rounded down; integers only, so every node gets the same value
 fn isqrt(n: u128) -> u128 {
     if n < 2 {
         return n;
@@ -57,6 +58,7 @@ fn table() -> &'static Vec<u128> {
         t
     })
 }
+/// the histogram bin of an amount `v`: the last entry of the bin table that is not above it (amounts below 1 count as 1; the top bin takes the rest)
 pub fn bin_of(v: u64) -> usize {
     let t = table();
     let vq = (v.max(1) as u128) * FRAC;
@@ -101,6 +103,7 @@ pub struct ReadParams {
     pub min_obs: u64,
 }
 impl ReadParams {
+    /// the reading parameters used on Jen: `std_fee_pm` 10, `cap_bp` 3, `min_obs` 100
     pub fn jen() -> Self {
         ReadParams {
             std_fee_pm: 10,
@@ -139,6 +142,7 @@ pub struct Reading {
 }
 
 impl Reading {
+    /// a reading that starts at S = anchor = `s0` (rounded down to a multiple of 6, at least 6) with empty histograms
     pub fn new(rp: ReadParams, s0: u64) -> Reading {
         let s0 = (s0 - s0 % 6).max(6); // S is a multiple of 6 so that a sixth of a Sen is a whole number of base units
         Reading {
@@ -198,6 +202,7 @@ impl Reading {
         w.u64(self.days_read);
         w.u64(self.days_skipped);
     }
+    /// read a reading back from a snapshot. A snapshot made with other reading parameters is refused; histogram sizes are checked.
     pub fn decode(r: &mut crate::store::Rd, rp: &ReadParams) -> anyhow::Result<Reading> {
         if (r.u64()?, r.u64()?, r.u64()?) != (rp.std_fee_pm, rp.cap_bp, rp.min_obs) {
             anyhow::bail!("the snapshot was made with other reading parameters");
@@ -266,6 +271,8 @@ impl Reading {
         }
         None
     }
+    /// count one payment toward the reading. It is ignored when its counted amount is zero, when its fee is below the standard rate
+    /// (`std_fee_pm` per thousand of the payment) or when its weight is zero.
     pub fn observe(&mut self, o: &Observed) {
         if o.c.amt == 0 || o.fee as u128 * 1000 < o.pay as u128 * self.rp.std_fee_pm as u128 {
             return;
@@ -369,6 +376,7 @@ impl Reading {
             None
         };
     }
+    /// true for the last block of a day (a day is BPD blocks)
     pub fn is_day_end(height: u64) -> bool {
         (height + 1) % BPD == 0
     }

@@ -101,7 +101,7 @@ Coming from the old repository layout? [`docs/FILE-MAP.md`](docs/FILE-MAP.md) li
 - Payments, payment channels, channel factories, vaults, orders and auctions.
 - One 196-byte proof per block covering payments and all of these operations (Plonky2, wrapped in Groth16). A node checks it in a few milliseconds.
 - 583 rule-breaking tests that try to make the proof circuits accept something the node refuses. None succeeds.
-- 139 automated tests pass. The code was written with AI assistance and is tested in the open.
+- 142 automated tests pass. The code was written with AI assistance and is tested in the open.
 
 **Needed next**
 - A public multi-party ceremony to create the proof key. Today's key was made on one machine and is for testing only.

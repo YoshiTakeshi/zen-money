@@ -51,6 +51,8 @@ pub struct Circuits {
     t1: ProofWithPublicInputsTarget<D>,
 }
 impl Circuits {
+    /// build every circuit for leaves of `n` slots: signature leaf, state leaf, the four operation leaves, the universal merge node and the final
+    /// wrap (`w1`). Building is deterministic, so two nodes that call this get the same circuits and the same verifier data.
     pub fn build(n: usize) -> Result<Circuits> {
         let prm = ec::params();
         let sig = build_sig(n, &prm);
@@ -77,9 +79,11 @@ impl Circuits {
             t1,
         })
     }
+    /// the common circuit data of the final wrap: what a Plonky2 stamp is parsed and checked against
     pub fn stamp_common(&self) -> &CommonCircuitData<F, D> {
         &self.w1.common
     }
+    /// the verifier key (constants' Merkle cap and circuit digest) of the final wrap
     pub fn stamp_verifier_only(&self) -> &VerifierOnlyCircuitData<C, D> {
         &self.w1.verifier_only
     }
@@ -90,6 +94,7 @@ pub struct Plonky2Stamp {
     vd: plonky2::plonk::circuit_data::VerifierCircuitData<F, C, D>,
 }
 impl Plonky2Stamp {
+    /// a verifier for Plonky2 stamps of these circuits
     pub fn new(c: &Circuits) -> Plonky2Stamp {
         Plonky2Stamp {
             vd: plonky2::plonk::circuit_data::VerifierCircuitData {
@@ -100,6 +105,8 @@ impl Plonky2Stamp {
     }
 }
 impl StampVerifier for Plonky2Stamp {
+    /// check a Plonky2 stamp: it must parse, carry exactly the block's public values (compared one by one as canonical integers), and verify.
+    /// The public values are compared here, outside the proof system, so a valid proof of other values is refused.
     fn verify(&self, pubvalues: &[u64], stamp: &[u8]) -> Result<()> {
         let proof = ProofWithPublicInputs::<F, C, D>::from_bytes(stamp.to_vec(), &self.vd.common)
             .map_err(|e| anyhow!("stamp does not parse: {e}"))?;
@@ -131,6 +138,7 @@ pub struct ProverMaker {
     pub par: usize,
 }
 impl ProverMaker {
+    /// a block builder's prover for these circuits; `keys` are the minters' keys it may sign leaf proofs with
     pub fn new(circ: Arc<Circuits>, keys: Vec<crate::mint::Key>) -> Self {
         ProverMaker {
             circ,
@@ -140,6 +148,7 @@ impl ProverMaker {
             par: default_par(),
         }
     }
+    /// give the prover access to the operation pool, so it can find the signed request behind each operation of a block
     pub fn attach_ops(&self, pool: Arc<std::sync::Mutex<crate::locks::OpPool>>) {
         *self.ops_pool.lock().unwrap() = Some(pool);
     }
@@ -238,9 +247,11 @@ impl ProverMaker {
     }
 }
 impl StampMaker for ProverMaker {
+    /// whether an operation can be carried by the block proof (every kind can, since round 53)
     fn accepts(&self, req: &crate::locks::OpReq) -> bool {
         crate::locks::provable_req(req)
     }
+    /// the Plonky2 stamp of a block: prove everything (see `prove`) and serialise the final proof
     fn stamp(
         &self,
         pre: &Chain,
@@ -265,6 +276,8 @@ pub struct BnLayer {
     pt: ProofWithPublicInputsTarget<D>,
 }
 impl BnLayer {
+    /// the BN254 layer over the final wrap, with the FRI settings from BN_RATE, BN_QUERIES and BN_POW (defaults 6, 14, 16).
+    /// REVIEW: these settings fix the layer's soundness level and its shape; the Groth16 setup belongs to exactly one choice.
     pub fn build(c: &Circuits) -> BnLayer {
         let cfg = crate::small_cfg(
             crate::env_u64("BN_RATE", 6) as usize,
@@ -293,6 +306,7 @@ impl BnLayer {
             pt,
         }
     }
+    /// prove the BN254 layer over a shrink proof, and verify the result before returning it
     pub fn prove(
         &self,
         shrink: &ProofWithPublicInputs<F, C, D>,
@@ -338,6 +352,7 @@ impl BnLayer {
         std::fs::write(dir.join("verifier_only_circuit_data.json"), vo.to_string())?;
         Ok(())
     }
+    /// the layer's circuit digest as JSON (the Groth16 circuit hard-codes this value)
     pub fn digest_json(&self) -> String {
         serde_json::to_string(&self.data.verifier_only.circuit_digest).unwrap()
     }
@@ -362,6 +377,7 @@ struct GoServer {
     out: std::io::BufReader<std::process::ChildStdout>,
 }
 impl GoServer {
+    /// start the Go prover as a child process (`zenwrap serve <keys>`) and wait for its READY line (the key is loaded)
     fn start(tool: &std::path::Path, keys: &std::path::Path) -> Result<GoServer> {
         use std::process::Stdio;
         let mut child = std::process::Command::new(tool)
@@ -394,6 +410,7 @@ impl GoServer {
             }
         }
     }
+    /// ask the running Go prover for one proof: send the working directory on its stdin, expect a line starting with OK
     fn prove(&mut self, dir: &std::path::Path) -> Result<()> {
         use std::io::Write;
         writeln!(self.stdin, "{}", dir.display())?;
@@ -407,12 +424,14 @@ impl GoServer {
     }
 }
 impl Drop for GoServer {
+    /// stop the Go prover when the server handle goes away
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
 }
 impl Groth16Maker {
+    /// a maker of Groth16 stamps. Refuses to start unless the setup files (zen.pk, zen.r1cs, zen.vk) are present in `keys`.
     pub fn new(
         inner: ProverMaker,
         tool: std::path::PathBuf,
@@ -444,9 +463,12 @@ impl Groth16Maker {
     }
 }
 impl StampMaker for Groth16Maker {
+    /// whether an operation can be carried by the block proof (every kind can, since round 53)
     fn accepts(&self, req: &crate::locks::OpReq) -> bool {
         crate::locks::provable_req(req)
     }
+    /// the 196-byte stamp of a block: the Plonky2 proofs, then the BN254 layer, then the Go prover on the exported proof.
+    /// Along the way it checks that the layer's public values and the Go prover's public witness equal the node's own replay of the block.
     fn stamp(
         &self,
         pre: &Chain,
@@ -1012,6 +1034,9 @@ pub fn prove_block(
     Ok(c.w1.prove(pw)?)
 }
 
+/// the witness of one signature leaf: for each slot the payment, the sender's key and signature (or padding for an unused slot),
+/// S, and the prover's address. A slot uses the wallet's own signed payment when the pool has it (and checks that it is
+/// the payment in the block); otherwise it signs with a devnet key the pool holds.
 fn sig_witness(
     c: &Circuits,
     s: u64,

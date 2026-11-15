@@ -76,7 +76,7 @@ Stop the network with Ctrl+C in the first terminal. `/tmp/zen-net` keeps the cha
 RUSTC_BOOTSTRAP=1 cargo test --release
 ```
 
-Expected last line: `test result: ok. 139 passed; 0 failed; 2 ignored`. It takes 25 to 35 minutes on 2 cores, because it builds real proofs. The two ignored tests are benchmarks.
+Expected last line: `test result: ok. 142 passed; 0 failed; 2 ignored`. It takes 17 to 35 minutes on 2 cores, because it builds real proofs. The two ignored tests are benchmarks.
 
 Run a part of it by naming a module, for example:
 
@@ -117,7 +117,7 @@ bash scripts/demo_market.sh
 
 ## 5. Code map
 
-All source is in `src/`. Each file starts with a comment that explains its design; most functions carry a one-line comment (the files still to do are listed in `docs/KNOWN-ISSUES.md`), and lines marked `REVIEW:` point at places an auditor should look first.
+All source is in `src/`. Each file starts with a comment that explains its design; every function carries a short comment, and lines marked `REVIEW:` point at places an auditor should look first.
 
 **Consensus: what makes a block valid**
 

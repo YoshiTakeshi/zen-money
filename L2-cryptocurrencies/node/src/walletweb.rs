@@ -57,6 +57,7 @@ struct Req {
     body: Vec<u8>,
 }
 
+/// read one HTTP request from the browser: the head (at most 16 KB), then the body announced by Content-Length
 fn read_request(s: &mut TcpStream) -> Result<Req> {
     let mut buf = Vec::new();
     let mut chunk = [0u8; 2048];
@@ -111,6 +112,7 @@ fn read_request(s: &mut TcpStream) -> Result<Req> {
     })
 }
 
+/// write a complete HTTP response (status line, headers, body)
 fn respond(mut s: &TcpStream, code: u16, ctype: &str, body: &str) {
     let reason = match code {
         200 => "OK",
@@ -127,6 +129,7 @@ fn respond(mut s: &TcpStream, code: u16, ctype: &str, body: &str) {
     );
 }
 
+/// compare two tokens without stopping at the first different byte, so timing does not reveal how much of a guess was right (only the length)
 fn same_token(a: &str, b: &str) -> bool {
     a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |d, (x, y)| d | (x ^ y)) == 0
 }
@@ -139,9 +142,11 @@ struct App {
 }
 
 impl App {
+    /// the peer address of the local node for chain index 0..2 (base port + index)
     fn node(&self, chain: usize) -> SocketAddr {
         SocketAddr::from(([127, 0, 0, 1], self.base + chain as u16))
     }
+    /// the wallet's address and, for each of the three chains, its balance, nonce and the node's height (or the error if that node is not reachable)
     fn info(&self) -> Value {
         let chains: Vec<Value> = (0..3).map(|i| match crate::p2p::query_account(self.node(i), &self.wallet.address()) {
             Ok(a) => json!({"found": a.found, "balance": a.balance, "nonce": a.nonce, "height": a.height}),
@@ -149,6 +154,8 @@ impl App {
         }).collect();
         json!({"address": self.wallet.address_string(), "base": self.base, "chains": chains})
     }
+    /// make a payment from the page's JSON request (chain, receiver, amount in grams): parse and check the fields, use the standard fee,
+    /// sign with the wallet key and hand the payment to the local node
     fn pay(&self, body: &[u8]) -> Result<Value> {
         let v: Value = serde_json::from_slice(body).map_err(|_| anyhow!("bad request"))?;
         let chain = v["chain"]
@@ -175,6 +182,8 @@ impl App {
         crate::p2p::send_payment(node, &p)?;
         Ok(json!({"sent": amt, "fee": fee, "wait": BLOCK_SECS[chain]}))
     }
+    /// serve one browser connection. The Host header must be 127.0.0.1 or localhost on our port (this blocks DNS-rebinding pages),
+    /// and every request must carry the session token.
     fn handle(&self, mut s: TcpStream) {
         let _ = s.set_read_timeout(Some(Duration::from_secs(10)));
         let _ = s.set_write_timeout(Some(Duration::from_secs(10)));
@@ -223,6 +232,7 @@ impl App {
     }
 }
 
+/// `wallet web <key file> [port]`: serve the wallet page on loopback only, with a fresh random token built into the page it serves
 pub fn run(key: &Path, port: u16) -> Result<()> {
     let base: u16 = std::env::var("ZEN_BASE_PORT")
         .ok()
