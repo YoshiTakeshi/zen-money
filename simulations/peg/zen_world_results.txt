@@ -1,0 +1,75 @@
+
+===== arbitrage round-trip cost 1% =====
+attack                     coin       peg gap (digital vs physical)  physical coin value moved  gap back under 2%
+hoard                      Ken/Ten                             6.1%                      23.3%          67d after
+hoard (no printing)        Ken/Ten                             8.2%                      43.3%         101d after
+counterfeit                Ken/Ten                             6.3%                      22.7%            at once
+digital                    Jen/Sen                             0.4%                       0.0%            at once
+exchange                   Jen/Sen                             0.2%                       0.0%            at once
+combined                   Ken/Ten                             6.1%                      23.3%          67d after
+combined (no printing)     Ken/Ten                             8.2%                      43.3%         101d after
+
+===== arbitrage round-trip cost 3% =====
+attack                     coin       peg gap (digital vs physical)  physical coin value moved  gap back under 2%
+hoard                      Ken/Ten                             6.1%                      23.3%          67d after
+hoard (no arbitrage)       Ken/Ten                             6.2%                      23.3%          67d after
+hoard (no printing)        Ken/Ten                             8.2%                      43.3%         101d after
+counterfeit                Ken/Ten                             6.3%                      22.7%            at once
+counterfeit (no arbitrage) Ken/Ten                             6.3%                      22.7%            at once
+digital                    Jen/Sen                             0.4%                       0.0%            at once
+digital (no arbitrage)     Jen/Sen                             0.4%                       0.0%            at once
+exchange                   Jen/Sen                             0.2%                       0.0%            at once
+exchange (no arbitrage)    Jen/Sen                            18.0%                       0.0%          38d after
+combined                   Ken/Ten                             6.2%                      23.3%          67d after
+combined (no arbitrage)    Ken/Ten                            13.5%                      23.3%          78d after
+combined (no printing)     Ken/Ten                             8.1%                      43.3%         101d after
+
+===== arbitrage round-trip cost 10% =====
+attack                     coin       peg gap (digital vs physical)  physical coin value moved  gap back under 2%
+hoard                      Ken/Ten                             6.2%                      23.3%          67d after
+hoard (no printing)        Ken/Ten                             8.2%                      43.3%         101d after
+counterfeit                Ken/Ten                             6.3%                      22.7%            at once
+digital                    Jen/Sen                             0.4%                       0.0%            at once
+exchange                   Jen/Sen                             4.8%                       0.0%           6d after
+combined                   Ken/Ten                             7.5%                      23.3%          72d after
+combined (no printing)     Ken/Ten                             6.2%                      43.3%         111d after
+
+===== two-coin shops as a second source of each ratio (no arbitrage, to isolate it) =====
+attack                                                     coin        peg gap   back under 2%
+exchange: wrong ratios on both Jen markets (40 days lost), exchange only Jen/Sen       18.0%       38d after
+exchange: wrong ratios on both Jen markets (40 days lost), + two-coin shops Jen/Sen       17.8%       39d after
+exchange: wrong ratios on both Jen markets (40 days lost), + two-coin shops, attacker fakes them (30 days) Jen/Sen       18.0%       39d after
+exchange: wrong ratios on both Jen markets (40 days lost), + two-coin shops, attacker fakes them (60 days) Jen/Sen       18.0%       39d after
+combined: hoard Ten + fake shops + both Ken markets, exchange only Ken/Ten       13.5%       78d after
+combined: hoard Ten + fake shops + both Ken markets, + two-coin shops Ken/Ten       13.4%       78d after
+combined: hoard Ten + fake shops + both Ken markets, + two-coin shops, attacker fakes them (30 days) Ken/Ten       13.5%       78d after
+combined: hoard Ten + fake shops + both Ken markets, + two-coin shops, attacker fakes them (60 days) Ken/Ten       13.5%       78d after
+
+===== two-coin shops as a second source of each ratio (no arbitrage, to isolate it) =====
+attack                                                     coin        peg gap   back under 2%
+exchange: wrong ratios on both Jen markets (40 days lost), exchange only Jen/Sen       18.0%       38d after
+exchange: wrong ratios on both Jen markets (40 days lost), + two-coin shops Jen/Sen        0.2%         at once
+exchange: wrong ratios on both Jen markets (40 days lost), + two-coin shops, attacker fakes them (30 days) Jen/Sen       18.0%       40d after
+exchange: wrong ratios on both Jen markets (40 days lost), + two-coin shops, attacker fakes them (60 days) Jen/Sen       18.0%       40d after
+combined: hoard Ten + fake shops + both Ken markets, exchange only Ken/Ten       13.5%       78d after
+combined: hoard Ten + fake shops + both Ken markets, + two-coin shops Ken/Ten        6.2%       67d after
+combined: hoard Ten + fake shops + both Ken markets, + two-coin shops, attacker fakes them (30 days) Ken/Ten       13.5%       78d after
+combined: hoard Ten + fake shops + both Ken markets, + two-coin shops, attacker fakes them (60 days) Ken/Ten       13.5%       78d after
+
+===== two-coin shops as a second source of each ratio (no arbitrage, to isolate it) =====
+attack                                                     coin        peg gap   back under 2%
+exchange: wrong ratios on both Jen markets (40 days lost), exchange only Jen/Sen       18.0%       38d after
+exchange: wrong ratios on both Jen markets (40 days lost), + two-coin shops Jen/Sen        0.2%         at once
+exchange: wrong ratios on both Jen markets (40 days lost), + two-coin shops, attacker fakes them (30 days) Jen/Sen       18.0%       40d after
+exchange: wrong ratios on both Jen markets (40 days lost), + two-coin shops, attacker fakes them (60 days) Jen/Sen       18.0%       40d after
+combined: hoard Ten + fake shops + both Ken markets, exchange only Ken/Ten       13.5%       78d after
+combined: hoard Ten + fake shops + both Ken markets, + two-coin shops Ken/Ten        6.2%       67d after
+combined: hoard Ten + fake shops + both Ken markets, + two-coin shops, attacker fakes them (30 days) Ken/Ten       13.5%       78d after
+combined: hoard Ten + fake shops + both Ken markets, + two-coin shops, attacker fakes them (60 days) Ken/Ten       13.5%       78d after
+
+Sensitivity (exchange attack on both Jen markets, no arbitrage, attacker also fakes two-coin shops):
+two-coin shops = 20% of coin-priced trade:  fake capital 0.5d 0.6% | 1d 1.2% | 2d 2.3% | 4d 5.4% | 8d 16.8%
+two-coin shops = 50%:                       0.5d 0.3% | 1d 0.5% | 2d 1.0% | 4d 1.9% | 8d 3.8%
+two-coin shops = 100%:                      0.5d 0.2% | 1d 0.3% | 2d 0.5% | 4d 1.0% | 8d 1.9%
+With arbitrage on the exchange AND 30 days of fake two-coin shops: 17.9% (the arbitrage-only result was 0.2%):
+an extra vote that is cheaper to fake than the exchange can make things worse.

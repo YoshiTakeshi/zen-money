@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Zen peg simulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap">
+<style>
+/* VOICE work: an explainer you can drive, clear and exact
+   IDEA an assayer's bench: every shop is weighed, only the middle of the scale is believed
+   PICTURE the live shop scale (dots, middle 20% bracket, needle) above the 180-day chart of three coins against their metal
+   COLOUR white ground, ink, copper / silver / gold for the three chains, carmine for the attacker, green for arbitrage
+   TYPE Archivo wide 800 for titles and figures, Archivo for text
+   LAYOUT controls column left, scale + chart right; below, the triangle of chains and the running log. Phone: title, picture, controls */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111214);--ink:light-dark(#15171b,#ecedef);--mute:light-dark(#5d636b,#a3a9b1);--rule:light-dark(#dfe2e6,#2a2d33);--panel:light-dark(#f5f6f7,#1a1c20);--cu:light-dark(#b0562a,#e0834f);--ag:light-dark(#66737e,#b7c3cc);--au:light-dark(#a88310,#e2bc3c);--atk:light-dark(#c1121f,#ff5a66);--arb:light-dark(#0f8a5f,#38c98f);--band:light-dark(#eef1ee,#1d2420)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Archivo",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-stretch:112%;font-weight:800;font-size:clamp(30px,4vw,44px);line-height:1.05;letter-spacing:-.02em;margin:0 0 6px;text-wrap:balance}
+h2{font-stretch:112%;font-weight:800;font-size:20px;margin:0 0 8px;letter-spacing:-.01em}
+.lede{color:var(--mute);max-width:66ch;margin:0}
+.head{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:end}
+.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--rule);border:1px solid var(--rule)}
+.figs div{background:var(--bg);padding:10px 12px}
+.figs b{display:block;font-stretch:112%;font-weight:800;font-size:clamp(20px,2.4vw,28px);line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.figs span{font-size:13px;color:var(--mute)}
+.main{display:grid;grid-template-columns:300px minmax(0,1fr);gap:24px;margin-top:20px}
+.ctl{background:var(--panel);border:1px solid var(--rule);padding:16px;align-self:start;display:grid;gap:14px}
+.ctl label{display:grid;gap:4px;font-size:14px;font-weight:600}
+.ctl small{font-weight:400;color:var(--mute);font-size:13px}
+select,button{font:inherit;font-size:16px;min-height:44px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);padding:6px 10px}
+button{cursor:pointer;font-weight:700}
+button:hover{border-color:var(--ink)}
+button.on{background:var(--ink);color:var(--bg)}
+:focus-visible{outline:3px solid var(--au);outline-offset:2px}
+input[type=range]{width:100%;accent-color:var(--cu);height:28px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row button{flex:1 1 auto}
+.tg{display:flex!important;grid-template-columns:none;align-items:center;gap:10px!important;font-weight:500!important;min-height:32px}
+.tg input{width:20px;height:20px;accent-color:var(--ink)}
+.val{font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
+.pic{display:grid;gap:14px}
+.card{border:1px solid var(--rule);padding:12px 14px 10px}
+.card p{margin:0;font-size:14px;color:var(--mute)}
+.cap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:baseline}
+.tabs{display:flex;gap:6px}
+.tabs button{min-height:36px;padding:2px 12px;font-size:14px}
+.fig{position:relative}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+#strip{height:250px}
+#chart{height:340px}
+svg text{font:13px "Archivo",system-ui,sans-serif;fill:var(--mute);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.status{font-size:17px;font-weight:600;margin:0;min-height:3em}
+.lower{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:24px}
+#tri{height:260px}
+.layers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:4px}
+.layers div{border-top:3px solid var(--ink);padding-top:8px;font-size:15px}
+.layers b{display:block}
+.key{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mute)}
+.key i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:5px}
+.note{font-size:13px;color:var(--mute);margin-top:16px}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}.ctl{order:2}.head,.lower{grid-template-columns:minmax(0,1fr)}.figs{grid-template-columns:repeat(2,minmax(0,1fr))}.layers{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<section class="band"><div class="wrap">
+<div class="head">
+<div>
+<h1>Watch the Zen peg hold under attack</h1>
+<p class="lede">Three digital coins, each meant to buy what its metal coin buys. Pick an attack, give the attacker money, and watch the shop scale, the three chains and the metal coins push back.</p>
+</div>
+<div class="figs">
+<div><b id="fDay">0</b><span>day</span></div>
+<div><b id="fP">0.00</b><span>attacker share (breaks at 0.40)</span></div>
+<div><b id="fGap">0.0%</b><span>largest gap, digital vs metal coin</span></div>
+<div><b id="fLoss">0.0</b><span>days of trade paid to arbitrageurs</span></div>
+</div>
+</div>
+
+<div class="main">
+<div class="ctl">
+<div class="row"><button id="bPlay" class="on">Pause</button><button id="bStep">Step a day</button><button id="bReset">Reset</button></div>
+<label for="atk">Attack, from day 30 to day 90
+<select id="atk">
+<option value="none">No attack</option>
+<option value="shops" selected>Fake shops on Jen</option>
+<option value="ex">False ratios on Jen's order books</option>
+<option value="exfake">The same, plus fake two-coin shops</option>
+<option value="common">Common push on all three chains</option>
+<option value="hoard">Hoard silver coins (Ten)</option>
+<option value="fake">Counterfeit silver coins in circulation</option>
+</select></label>
+<label for="cap">Attacker's capital <span class="val" id="vCap"></span>
+<input id="cap" type="range" min="0" max="60" step="1" value="13">
+<small>Days of the chain's honest coin-priced trade. The reading breaks at 20.</small></label>
+<label for="pay">Payments a day
+<select id="pay"><option value="1000">1,000</option><option value="10000">10,000</option><option value="100000" selected>100,000</option><option value="1000000">1,000,000</option></select></label>
+<label for="alpha">Shops pricing from the metal coin <span class="val" id="vAlpha"></span>
+<input id="alpha" type="range" min="0.1" max="1" step="0.05" value="0.8"></label>
+<label for="sig">Spread between shops <span class="val" id="vSig"></span>
+<input id="sig" type="range" min="0.01" max="0.12" step="0.005" value="0.04"></label>
+<div>
+<label class="tg"><input type="checkbox" id="tArb" checked>Arbitrage on the exchange and swaps</label>
+<label class="tg"><input type="checkbox" id="tPrint" checked>Anyone may print coins</label>
+<label class="tg"><input type="checkbox" id="tWeight" checked>Votes weighted by trade</label>
+<label class="tg"><input type="checkbox" id="tMetal" checked>Metallic speeds</label>
+</div>
+<button id="bShock">Copper rises 50% now</button>
+<label for="spd">Speed <input id="spd" type="range" min="1" max="20" value="6"></label>
+</div>
+
+<div class="pic">
+<div class="card">
+<div class="cap"><h2>Today's shop scale</h2>
+<div class="tabs" role="tablist"><button data-c="0" class="on">Jen</button><button data-c="1">Ken</button><button data-c="2">Yen</button></div></div>
+<div class="fig" id="strip"><svg id="sStrip" aria-label="Shop ratios for today"></svg></div>
+<p>Each dot is a shop's ratio, ordinary payment over coin price, relative to the metal coin. Bigger dots carry more aged money. Only the shaded middle 20% of the weight is averaged into the reading.</p>
+</div>
+<div class="card">
+<div class="cap"><h2>Each coin against its metal</h2>
+<div class="key"><span><i style="background:var(--cu)"></i>Jen</span><span><i style="background:var(--ag)"></i>Ken</span><span><i style="background:var(--au)"></i>Yen</span><span><i style="background:var(--mute);height:1px"></i>metal coin, dashed</span></div></div>
+<div class="fig" id="chart"><svg id="sChart" aria-label="Coin value over 180 days"></svg></div>
+<p>Zero is the value of the metal in the coin. The green band is what printing, melting and swaps allow; outside it, closing the gap is a profit.</p>
+</div>
+</div>
+</div>
+</div></section>
+
+<section class="band" style="background:var(--panel);border-top:1px solid var(--rule)"><div class="wrap lower">
+<div>
+<h2>Three chains watching each other</h2>
+<div class="fig" id="tri"><svg id="sTri" aria-label="Agreement between the three chains"></svg></div>
+</div>
+<div>
+<h2>What is happening</h2>
+<p class="status" id="status"></p>
+<div class="layers">
+<div><b>1. The shop scale</b>Fake shops need rested money and months of history, and they only count if they reach the middle. That needs more than 20 days of the chain's trade.</div>
+<div><b>2. Three chains</b>Each chain is also read through the other two. An attack on one shows up as two red edges around it, and the weighted vote ignores it.</div>
+<div><b>3. The metal coins</b>When a digital coin leaves the green band, swapping it for metal coins pays. The arbitrageurs pull it back, and the attacker pays them.</div>
+</div>
+<p class="note">A simplified model of the rules in the paper, one step a day, with made-up shops. It shows how the layers behave, not a forecast of a real network.</p>
+</div>
+</div></section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const NAMES=['Jen','Ken','Yen'],VARS=['--cu','--ag','--au'];
+const SPEED=[1.368,1,0.670],ANCH=0.029,CLIP=0.10,BAND=0.10,C=0.03,KP=0.05,KM=0.01,DEPTH=30,EX=1.5,TWO=0.3;
+const A0=30,A1=90,END=180;
+let rng,st,sel=0,timer=null,playing=true;
+const rand=()=>{rng=rng*16807%2147483647;return (rng-1)/2147483646};
+const gauss=()=>{let u=0,v=0;while(!u)u=rand();v=rand();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)};
+const P=()=>({atk:$('atk').value,cap:+$('cap').value,pay:+$('pay').value,alpha:+$('alpha').value,sig:+$('sig').value,arb:$('tArb').checked,print:$('tPrint').checked,wt:$('tWeight').checked,metal:$('tMetal').checked});
+const nShops=pay=>pay<=1000?18:pay<=10000?50:pay<=100000?160:360;
+function reset(){
+  rng=12345;
+  const n=nShops(+$('pay').value);
+  st={day:0,metal:[0,0,0],prem:[0,0,0],S:[0,0,0],win:[0,0,0],anc:[0,0,0],hist:[],loss:0,maxGap:0,p:0,shops:[[],[],[]],bias:[0,1,2].map(()=>Array.from({length:n},()=>gauss())),own:[0,0,0],via:[[0,0,0],[0,0,0],[0,0,0]],R:[0,0,0]};
+  for(let i=0;i<30;i++)step(true);
+}
+const active=p=>p.atk!=='none'&&st.day>=A0&&st.day<A1;
+function trimmed(list){
+  const s=list.slice().sort((a,b)=>a.r-b.r),W=s.reduce((t,x)=>t+x.w,0);
+  let acc=0,num=0,den=0;const lo=0.4*W,hi=0.6*W;
+  for(const x of s){const a=acc,b=acc+x.w;acc=b;const o=Math.max(0,Math.min(b,hi)-Math.max(a,lo));if(o>0){num+=o*x.r;den+=o}}
+  return {R:den?num/den:0,lo,hi,sorted:s,W};
+}
+function wmedian(v,plain){
+  const s=v.slice().sort((a,b)=>a.r-b.r);
+  if(plain){const m=s.length;return m%2?s[(m-1)/2].r:(s[m/2-1].r+s[m/2].r)/2}
+  const W=s.reduce((t,x)=>t+x.w,0);let acc=0;for(const x of s){acc+=x.w;if(acc>=W/2)return x.r}return s[s.length-1].r;
+}
+function step(warm){
+  const p=P(),on=!warm&&active(p),n=st.bias[0].length;
+  // metal coin premium: hoarding, counterfeits, printing
+  for(let c=0;c<3;c++){
+    let pr=st.prem[c];
+    if(on&&p.atk==='hoard'&&c===1)pr+=0.012*Math.min(1,p.cap/20);
+    if(on&&p.atk==='fake'&&c===1)pr+=(-0.06-pr)*0.15;
+    if(p.atk!=='fake'||c!==1||!on){if(pr<0)pr*=0.9}
+    if(p.print&&pr>KP)pr-= (pr-KP)*0.06;
+    if(!on&&pr>0)pr*=p.print?0.96:0.985;
+    pr=Math.min(pr,0.45);st.prem[c]=pr;
+  }
+  const phys=[0,1,2].map(c=>st.metal[c]+st.prem[c]);
+  const share=p.cap/30;st.p=on&&['shops','common'].includes(p.atk)?share/(1+share):0;
+  for(let c=0;c<3;c++){
+    const list=[];
+    for(let i=0;i<n;i++){
+      const metalShop=(i/n)<p.alpha;
+      const base=metalShop?phys[c]:st.S[c];
+      list.push({r:base+p.sig*st.bias[c][i]+0.006*gauss(),w:1+0.6*Math.abs(st.bias[(c+1)%3][i]),k:'h'});
+    }
+    const hw=list.reduce((a,y)=>a+y.w,0);for(const x of list)x.w/=hw;
+    const atk=on&&(p.atk==='common'||(p.atk==='shops'&&c===0));
+    if(atk&&p.cap>0)for(let j=0;j<8;j++)list.push({r:phys[c]+0.25+0.03*gauss(),w:share/8,k:'a'});
+    const gap=st.S[c]-phys[c];
+    if(p.arb&&Math.abs(gap)>C){const A=(Math.abs(gap)-C)*DEPTH;list.push({r:phys[c],w:A,k:'x'});if(atk||on)st.loss+=DEPTH*(Math.abs(gap)-C)**2}
+    const t=trimmed(list);
+    st.own[c]=t.R;st.shops[c]=t;
+  }
+  // exchange errors
+  const exOn=on&&(p.atk==='ex'||p.atk==='exfake');
+  const raw=exOn?0.18:0;
+  if(exOn&&p.arb)st.loss+=DEPTH*(raw-C)**2;
+  const e=p.arb?raw*0.04:raw,e2=on&&p.atk==='exfake'?0.18:0;
+  // only Jen's two order books are attacked: reading Jen through a partner is bent by +err, the reverse by -err
+  const pe=(c,d,v)=>c===0?v:d===0?-v:0;
+  for(let c=0;c<3;c++){
+    const votes=[{r:st.own[c],w:1}];
+    for(let d=0;d<3;d++){if(d===c)continue;
+      // the coin ratio between c and d: order book, two-coin shops, and the ratio implied by two-coin shops through the third metal
+      const rho=wmedian([{r:pe(c,d,e),w:EX},{r:pe(c,d,e2),w:TWO},{r:pe(c,d,e2),w:TWO/2}],!p.wt);
+      st.via[c][d]=st.own[d]-phys[d]+phys[c]+rho;
+      votes.push({r:st.via[c][d],w:1});
+    }
+    st.R[c]=wmedian(votes,true);
+  }
+  for(let c=0;c<3;c++){
+    const f=p.metal?SPEED[c]:1;
+    const r=Math.max(st.win[c]-CLIP,Math.min(st.win[c]+CLIP,st.R[c]));
+    st.win[c]+=(r-st.win[c])*0.25*f;
+    const lim=ANCH*f;st.anc[c]+=Math.max(-lim,Math.min(lim,st.win[c]-st.anc[c]));
+    st.S[c]=Math.max(st.anc[c]-BAND,Math.min(st.anc[c]+BAND,st.win[c]));
+  }
+  const gaps=[0,1,2].map(c=>st.S[c]-st.metal[c]);
+  if(!warm){for(const c of [0,1,2])st.maxGap=Math.max(st.maxGap,Math.abs(st.S[c]-phys[c]));st.hist.push({d:st.day,g:gaps,ph:st.prem.slice(),atk:on})}
+  if(!warm)st.day++;
+}
+const pct=x=>(Math.exp(x)-1)*100;
+const col=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+function drawStrip(){
+  const s=$('sStrip'),W=s.clientWidth,H=s.clientHeight;if(!W)return;
+  const t=st.shops[sel],phys=st.metal[sel]+st.prem[sel],L=20,R=W-20,X0=-0.3,X1=0.3;
+  const x=v=>L+(Math.max(X0,Math.min(X1,v-phys))-X0)/(X1-X0)*(R-L);
+  let acc=0,a0=null,a1=null;for(const d of t.sorted){const a=acc;acc+=d.w;if(a0===null&&acc>=t.lo)a0=d.r;if(a1===null&&acc>=t.hi)a1=d.r}
+  const maxW=Math.max(...t.sorted.map(d=>d.w));
+  let h=`<rect x="${x(a0)}" y="14" width="${Math.max(2,x(a1)-x(a0))}" height="${H-58}" fill="var(--band)" stroke="var(--arb)" stroke-dasharray="3 3"/>`;
+  const ticks=W<520?[-0.2,0,0.2]:[-0.3,-0.2,-0.1,0,0.1,0.2,0.3];
+  h+=`<line x1="${L}" x2="${R}" y1="${H-40}" y2="${H-40}" stroke="var(--rule)"/>`+ticks.map(v=>`<text x="${x(v+phys)}" y="${H-22}" text-anchor="middle">${v>0?'+':''}${Math.round(v*100)}%</text>`).join('');
+  t.sorted.forEach((d,i)=>{const y=22+((i*37)%17)/17*(H-74);const r=2+5*Math.sqrt(d.w/maxW);
+    const f=d.k==='a'?'var(--atk)':d.k==='x'?'var(--arb)':`var(${VARS[sel]})`;
+    h+=d.k==='x'?`<rect x="${x(d.r)-r}" y="${y-r}" width="${2*r}" height="${2*r}" fill="${f}" transform="rotate(45 ${x(d.r)} ${y})"/>`:`<circle cx="${x(d.r)}" cy="${y}" r="${r}" fill="${f}" fill-opacity="${d.k==='a'?0.9:0.55}"/>`});
+  const xr=x(st.own[sel]);
+  h+=`<line x1="${xr}" x2="${xr}" y1="8" y2="${H-40}" stroke="var(--ink)" stroke-width="2.5"/><text x="${Math.min(R-60,Math.max(L+40,xr))}" y="${H-4}" text-anchor="middle" style="fill:var(--ink);font-weight:700">reading ${pct(st.own[sel]-phys)>=0?'+':''}${pct(st.own[sel]-phys).toFixed(1)}%</text>`;
+  s.innerHTML=h;
+}
+function drawChart(){
+  const s=$('sChart'),W=s.clientWidth,H=s.clientHeight;if(!W)return;
+  const L=46,Rm=W-12,T=10,B=H-28;
+  let ymax=12,ymin=-12;for(const h of st.hist)for(const c of [0,1,2]){const v=pct(h.g[c]),q=pct(h.ph[c]);ymax=Math.max(ymax,v,q);ymin=Math.min(ymin,v,q)}
+  ymax=Math.ceil(ymax/5)*5;ymin=Math.floor(ymin/5)*5;
+  const x=d=>L+d/END*(Rm-L),y=v=>T+(ymax-v)/(ymax-ymin)*(B-T);
+  let h=`<rect x="${x(A0)}" y="${T}" width="${x(A1)-x(A0)}" height="${B-T}" fill="var(--atk)" fill-opacity="0.06"/><text x="${x(A0)+6}" y="${T+14}" style="fill:var(--atk)">attack</text>`;
+  const bt=$('tArb').checked?(KP+C)*100:KP*100,bb=$('tArb').checked?-(KM+C)*100:-KM*100;
+  h+=`<rect x="${L}" y="${y(bt)}" width="${Rm-L}" height="${y(bb)-y(bt)}" fill="var(--band)"/>`;
+  const step=(ymax-ymin)>40?10:5;
+  for(let v=ymin;v<=ymax;v+=step)h+=`<line x1="${L}" x2="${Rm}" y1="${y(v)}" y2="${y(v)}" stroke="var(--rule)" ${v===0?'stroke-width="1.5" style="stroke:var(--mute)"':''}/><text x="${L-6}" y="${y(v)+4}" text-anchor="end">${v>0?'+':''}${v}%</text>`;
+  for(let d=0;d<=END;d+=W<520?60:30)h+=`<text x="${x(d)}" y="${H-8}" text-anchor="middle">${d===0?'day 0':d}</text>`;
+  for(const c of [0,1,2]){
+    const pts=st.hist.map(k=>`${x(k.d).toFixed(1)},${y(pct(k.g[c])).toFixed(1)}`).join(' ');
+    const ph=st.hist.map(k=>`${x(k.d).toFixed(1)},${y(pct(k.ph[c])).toFixed(1)}`).join(' ');
+    if(st.hist.some(k=>Math.abs(k.ph[c])>0.003))h+=`<polyline points="${ph}" fill="none" stroke="var(${VARS[c]})" stroke-width="1.5" stroke-dasharray="5 4"/>`;
+    h+=`<polyline points="${pts}" fill="none" stroke="var(${VARS[c]})" stroke-width="${c===sel?3:2}" stroke-linejoin="round"/>`;
+  }
+  if(st.hist.length){const k=st.hist[st.hist.length-1];const used=[];for(const c of [0,1,2]){let yy=y(pct(k.g[c]));while(used.some(u=>Math.abs(u-yy)<15))yy+=15;used.push(yy);
+    if(x(k.d)<Rm-40)h+=`<text x="${x(k.d)+6}" y="${yy+4}" style="fill:var(${VARS[c]});font-weight:700">${NAMES[c]}</text>`}}
+  s.innerHTML=h;
+}
+function drawTri(){
+  const s=$('sTri'),W=s.clientWidth,H=s.clientHeight;if(!W)return;
+  const cx=W/2,r=Math.min(W/2-40,(H-80)/1.4),pos=[[cx,36],[cx-r,H-40],[cx+r,H-40]];
+  const dis=(c,d)=>Math.abs(st.via[c][d]-st.own[c]);
+  let h='';
+  for(const [a,b] of [[0,1],[1,2],[2,0]]){const g=Math.max(dis(a,b),dis(b,a));const bad=g>0.025;
+    h+=`<line x1="${pos[a][0]}" y1="${pos[a][1]}" x2="${pos[b][0]}" y2="${pos[b][1]}" stroke="${bad?'var(--atk)':'var(--arb)'}" stroke-width="${bad?5:3}"/>`;
+    const mx=(pos[a][0]+pos[b][0])/2,my=(pos[a][1]+pos[b][1])/2,gx=cx,gy=(pos[0][1]+2*pos[1][1])/3,dx=mx-gx,dy=my-gy,dl=Math.hypot(dx,dy)||1;
+    h+=`<text x="${mx+dx/dl*22}" y="${my+dy/dl*22+4}" text-anchor="middle">${(g*100).toFixed(1)}%</text>`}
+  for(const c of [0,1,2]){const o=[0,1,2].filter(d=>d!==c);const hit=o.every(d=>dis(c,d)>0.025);
+    h+=`<circle cx="${pos[c][0]}" cy="${pos[c][1]}" r="26" fill="var(${VARS[c]})" stroke="${hit?'var(--atk)':'var(--bg)'}" stroke-width="${hit?5:3}"/><text x="${pos[c][0]}" y="${pos[c][1]+5}" text-anchor="middle" style="fill:#fff;stroke:none;font-weight:700">${NAMES[c]}</text>`}
+  s.innerHTML=h;
+}
+function status(){
+  const p=P(),d=st.day,on=active(p),g=[0,1,2].map(c=>pct(st.S[c]-st.metal[c]-st.prem[c]));
+  const big=g.map(Math.abs).indexOf(Math.max(...g.map(Math.abs)));
+  let t;
+  if(d<A0)t=`Normal days. All three coins sit within ${Math.max(...g.map(Math.abs)).toFixed(1)}% of their metal coins. The attack starts on day 30.`;
+  else if(!on&&d>=A1)t=`The attack is over. ${NAMES[big]} is ${g[big]>=0?'+':''}${g[big].toFixed(1)}% from its metal coin and returning.`;
+  else if(p.atk==='none')t=`No attack. The coins follow their metal; try "Copper rises 50%" to see the metallic speeds.`;
+  else if(p.atk==='shops')t=st.p<0.4?`Attacker share ${st.p.toFixed(2)}, below the 0.40 breaking point. His shops sit at the edge of Jen's scale and the middle stays honest. Jen is ${g[0]>=0?'+':''}${g[0].toFixed(1)}% from copper.`:`Attacker share ${st.p.toFixed(2)}, past the breaking point: his shops reach the middle of Jen's scale. But Ken and Yen still read Jen correctly, and they outvote Jen's own reading. Jen is ${g[0]>=0?'+':''}${g[0].toFixed(1)}% from copper.`;
+  else if(p.atk==='ex'||p.atk==='exfake'){const j=`Jen is ${g[0]>=0?'+':''}${g[0].toFixed(1)}% from copper.`;
+    t=p.atk==='exfake'&&!p.wt?`The fake two-coin shops are cheap, but with a plain median they count as much as the order book, and they win the vote. ${j}`:p.arb?`Jen's order books show a false ratio, but arbitrageurs fill it at a profit and the trades land at the true ratio. ${j}`:p.wt?`With no arbitrage the false ratio stands, and the order book carries the most weight. Both of Jen's cross readings are bent. ${j}`:`With no arbitrage the order book is false, but the honest two-coin shops outvote it in a plain median. ${j}`}
+  else if(p.atk==='common')t=`All three chains are pushed together, so they still agree with each other. Only the metal coins notice: ${p.arb?'the gap pays arbitrageurs, who pull the coins back.':'with arbitrage off, nothing stops the drift.'}`;
+  else if(p.atk==='hoard')t=`Silver coins are being hoarded, so Ten buys more. ${p.print?'Printing new coins caps the rise.':'With no printing, Ten keeps climbing.'} Ken follows its metal coin, as it should.`;
+  else t=`Debased Ten coins circulate, so Ten buys less, and Ken follows it down. This is the remaining limit: coins must be checked.`;
+  $('status').textContent=t;
+}
+function render(){
+  $('fDay').textContent=st.day;$('fP').textContent=st.p.toFixed(2);$('fP').style.color=st.p>=0.4?'var(--atk)':'';
+  $('fGap').textContent=(st.maxGap*100).toFixed(1)+'%';$('fLoss').textContent=st.loss.toFixed(1);
+  $('vCap').textContent=$('cap').value+' days';$('vAlpha').textContent=Math.round($('alpha').value*100)+'%';$('vSig').textContent=(+$('sig').value*100).toFixed(1)+'%';
+  drawStrip();drawChart();drawTri();status();
+}
+function loop(){if(st.day<END)step(false);else{playing=false;$('bPlay').textContent='Play';$('bPlay').classList.remove('on')}render();schedule()}
+function schedule(){clearTimeout(timer);if(playing)timer=setTimeout(loop,1000/ +$('spd').value)}
+$('bPlay').onclick=()=>{if(st.day>=END)reset();playing=!playing;$('bPlay').textContent=playing?'Pause':'Play';$('bPlay').classList.toggle('on',playing);schedule()};
+$('bStep').onclick=()=>{playing=false;$('bPlay').textContent='Play';$('bPlay').classList.remove('on');if(st.day<END)step(false);render()};
+$('bReset').onclick=()=>{reset();render();schedule()};
+$('bShock').onclick=()=>{st.metal[0]+=Math.log(1.5);render()};
+for(const id of ['atk','pay'])$(id).onchange=()=>{reset();render();schedule()};
+for(const id of ['cap','alpha','sig','tArb','tPrint','tWeight','tMetal'])$(id).oninput=()=>render();
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{sel=+b.dataset.c;document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));render()});
+$('spd').oninput=schedule;
+const ro=new ResizeObserver(()=>render());['strip','chart','tri'].forEach(i=>ro.observe($(i)));
+if(matchMedia('(prefers-reduced-motion: reduce)').matches){playing=false;$('bPlay').textContent='Play';$('bPlay').classList.remove('on')}
+reset();
+for(let i=0;i<45&&playing;i++)step(false);
+render();schedule();
+}
+</script>
+</body>
+</html>

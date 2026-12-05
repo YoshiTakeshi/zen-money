@@ -6,6 +6,7 @@ Earlier experiments, kept as they were written. They are **superseded by [`../no
 |---|---|---|---|
 | [`jen0-go-devnet/`](jen0-go-devnet) | "Jen-0": the first working devnet of Proof of Minting. Several nodes mint blocks together with real Groth16 proofs, miners seal them, an attacker node tries stolen and forged strikes | Go, gnark | yes, after creating a `go.mod` (below) |
 | [`pom-leaf-go/`](pom-leaf-go) | the very first zero-knowledge "leaf strike": one proof for K signed transfers | Go, gnark | yes, after creating a `go.mod` |
+| [`zen-peg-go/`](zen-peg-go) | the reference model of the peg reading (shop ratios, coin-days, shop history, middle 20%, metallic speeds, three-chain vote), with an attack simulator. Unlike the others it is current: the node's `src/reading.rs` follows it | Go, standard library only | yes: `go test ./...`, `go run ./cmd/pegsim` |
 | [`supply-simulation/`](supply-simulation) | the 2020 simulation of the coin supply of Yen, Ken and Jen over one year | Python 2 | see its README |
 
 ## Building the Go prototypes

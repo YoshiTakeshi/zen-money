@@ -1,0 +1,35 @@
+THEOREM C: attacker's loss holding a gap G for T = 30 days, round-trip cost c = 3%
+  gap G  arbitrageurs  measured loss  bound T*D*(G-c)^2   ratio
+     4%           100           76.5                5.0   15.30
+     6%           100          179.4               45.0    3.99
+    10%           100          299.5              245.0    1.22
+    20%           100          593.8             1445.0    0.41
+     4%          1000          801.7               50.0   16.03
+     6%          1000         1799.5              450.0    4.00
+    10%          1000         2998.9             2450.0    1.22
+    20%          1000         6009.4            14450.0    0.42
+ratio >= 1 while the gap is below 2c: the attacker loses at least the bound, and ten times the
+arbitrageurs means ten times the loss. Above 2c every arbitrageur is already trading, volume stops
+growing, and the loss is only capacity x gap: the quadratic bound needs arbitrage capacity that keeps
+growing with the gap. With a fixed capacity V, the loss is at least T x V x G (linear in the gap).
+
+THEOREM D: chance that an attack holding a gap survives n days
+arbitrageurs arrive at rate 2 x (G - c) per day per % of gap beyond cost (lambda = 200);
+each brings capital K = 1 day of the link's honest volume; round-trip cost c = 3%; gap G = 10%
+  attacker budget (days of volume)       n=1       n=3       n=7      n=14      n=30      n=60
+                                 0    0.0000    0.0000    0.0000    0.0000    0.0000    0.0000
+                               0.5    0.0314    0.0000    0.0000    0.0000    0.0000    0.0000
+                                 1    0.5762    0.0000    0.0000    0.0000    0.0000    0.0000
+                                 2    0.9999    0.0141    0.0000    0.0000    0.0000    0.0000
+                                 5    1.0000    1.0000    0.0022    0.0000    0.0000    0.0000
+                                10    1.0000    1.0000    1.0000    0.0000    0.0000    0.0000
+(with no budget the exact formula exp(-lambda n (G-c)) gives 8.3e-07 after one day)
+
+same, with a smaller gap G = 5% (less profit, so fewer arbitrageurs come):
+  attacker budget (days of volume)       n=1       n=3       n=7      n=14      n=30      n=60
+                                 0    0.0179    0.0000    0.0000    0.0000    0.0000    0.0000
+                               0.5    1.0000    0.9991    0.2588    0.0000    0.0000    0.0000
+                                 1    1.0000    1.0000    1.0000    0.1870    0.0000    0.0000
+                                 2    1.0000    1.0000    1.0000    1.0000    0.0287    0.0000
+                                 5    1.0000    1.0000    1.0000    1.0000    1.0000    0.7300
+                                10    1.0000    1.0000    1.0000    1.0000    1.0000    1.0000

@@ -19,7 +19,7 @@ Run these from `L2-cryptocurrencies/node`. All need `RUSTC_BOOTSTRAP=1` in the e
 | Build | `RUSTC_BOOTSTRAP=1 cargo build --release` | 2 to 10 min | `Finished` and about 40 warnings |
 | Format check | `cargo fmt --check` | seconds | no output |
 | Fast tests | `RUSTC_BOOTSTRAP=1 cargo test --release seal::` (also `store::`, `transport::`, `reward::`, `groth16::`, `tx::`, `mempool::`) | seconds each after the test build | `test result: ok.` |
-| All tests | `RUSTC_BOOTSTRAP=1 cargo test --release` | 17 to 35 min | `142 passed; 0 failed; 2 ignored` |
+| All tests | `RUSTC_BOOTSTRAP=1 cargo test --release` | 17 to 35 min | `146 passed; 0 failed; 2 ignored` |
 | Soundness tests only | `RUSTC_BOOTSTRAP=1 cargo test --release soundness::` | about 10 min | 4 tests ok |
 | Make a test network | `target/release/zenproof net init all /tmp/zen-net` | 1 s | `wrote /tmp/zen-net (...)` |
 | Run it | `target/release/zenproof node serve-all /tmp/zen-net` | runs until killed | listens on 18440-18442 (peers), 18450-18452 (Stratum), 18460-18462 (HTTP API) |

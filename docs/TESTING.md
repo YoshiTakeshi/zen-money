@@ -32,7 +32,7 @@ All node commands below are run from `L2-cryptocurrencies/node` with `RUSTC_BOOT
 
 | # | Check | Command | Time | Success looks like | Checked |
 |---|---|---|---|---|---|
-| 2.1 | The whole test suite | `cargo test --release` | 17 to 35 min | `142 passed; 0 failed; 2 ignored` | yes (log: `logs/run_tests_cleanup_2026-11-15.txt`) |
+| 2.1 | The whole test suite | `cargo test --release` | 17 to 35 min | `146 passed; 0 failed; 2 ignored` | yes (log: `L2-cryptocurrencies/node/logs/run_tests_round57.txt`) |
 | 2.2 | Market: orders, official rate, batch auction | `bash scripts/demo_market.sh` | 2 min | three `==` sections; ends with `1 Yen = ... Ken` | yes |
 | 2.3 | Channel: open and pay off chain | `bash scripts/demo_channels_1.sh` | 20 s | three `==` sections, no error | yes |
 | 2.4 | Channel: close, and an old-state attempt (run after 2.3) | `bash scripts/demo_channels_2.sh` | 1 min | three `==` sections, no error | yes |
