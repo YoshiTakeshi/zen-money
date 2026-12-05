@@ -1,0 +1,24 @@
+Same confidence shock (spending -8% for 180 days). Output: normal = 100.
+
+--- people's waiting for cheaper prices: SIGMA = 0.0 ---
+design                              lowest output  highest after  output lost   recovery  lowest coin prices  peak debt burden  S lowest
+peg (S follows metal)                       86.6          101.6        24.1d        60d               95.3              217d      1.00
+activity, beta 0.5                          88.3          101.2        20.9d        45d               95.9              225d      0.94
+activity, beta 1                            89.7          100.9        18.4d        31d               96.4              231d      0.90
+peg + fees fall in slowdowns                87.2          101.5        22.9d        57d               95.5              215d      1.00
+
+--- people's waiting for cheaper prices: SIGMA = 1.0 ---
+design                              lowest output  highest after  output lost   recovery  lowest coin prices  peak debt burden  S lowest
+peg (S follows metal)                       85.3          101.9        26.4d        69d               94.9              221d      1.00
+activity, beta 0.5                          83.7          105.3        24.1d        13d               95.3              235d      0.92
+activity, beta 1                            65.2          162.9        59.1d      never               95.5              331d      0.77
+peg + fees fall in slowdowns                86.0          101.8        25.0d        66d               95.1              219d      1.00
+
+--- people's waiting for cheaper prices: SIGMA = 3.0 ---
+design                              lowest output  highest after  output lost   recovery  lowest coin prices  peak debt burden  S lowest
+peg (S follows metal)                       82.2          103.1        32.4d        90d               93.7              232d      1.00
+activity, beta 0.5                          35.9 353178576117.1        42.0d         0d               91.9              789d      0.65
+activity, beta 1                            19.9 682573826505.2        51.1d         0d               90.3             2905d      0.27
+peg + fees fall in slowdowns                83.1          102.9        30.6d        85d               94.1              228d      1.00
+
+output lost = days of normal output lost in total; recovery = days after the shock ends until output stays above 99; debt burden = debtors' debt in goods / daily income; S lowest = lowest coin weight (1.00 = metal value).

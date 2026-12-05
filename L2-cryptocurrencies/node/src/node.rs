@@ -456,7 +456,7 @@ impl Chain {
             blows_ema: mint::TARGET_BLOWS,
             verifier: Arc::from(verifier),
             log: None,
-            reading: crate::reading::Reading::new(p.read.clone(), p.s),
+            reading: crate::reading::Reading::new(p.read.clone(), p.s, p.chain),
             last: None,
             idx: HashMap::new(),
             locks: HashMap::new(),
@@ -716,7 +716,7 @@ impl Chain {
             }
             _ => bail!("bad flag"),
         };
-        let reading = crate::reading::Reading::decode(&mut r, &p.read)?;
+        let reading = crate::reading::Reading::decode(&mut r, &p.read, p.chain)?;
         r.done()?;
         let idx = state
             .iter()
@@ -3033,12 +3033,25 @@ mod tests {
             .unwrap()
         };
         let mut replica = fresh(&net);
-        net.chain.height = BPD * 4 - 3; // day 3 (rested money counts), two blocks before the day ends
+        // day 3 (rested money counts), the last two blocks: the shops trade for the first time. A shop with no history weighs nothing,
+        // so this day gives no reading; it gives every shop its first recorded day.
+        net.chain.height = BPD * 4 - 2;
         replica.height = net.chain.height;
         let s0 = net.chain.reading.s;
         let true_s = s0 + s0 / 5; // shops now price goods 20% above the genesis guess
         let mut used = vec![];
-        for b in 0..3u64 {
+        for b in 0..5u64 {
+            if b == 2 {
+                // day 4, two blocks before it ends: the same shops trade again and now count
+                assert_eq!(
+                    net.chain.reading.days_skipped, 1,
+                    "the first day had no shop with a history"
+                );
+                assert_eq!(net.chain.reading.s, s0);
+                used.clear();
+                net.chain.height = BPD * 5 - 3;
+                replica.height = net.chain.height;
+            }
             let u = net.chain.reading.s / 6;
             let w = net.keys.len();
             let mut pays = vec![];

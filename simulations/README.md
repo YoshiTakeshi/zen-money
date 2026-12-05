@@ -74,6 +74,10 @@ node -e "const m=require('./model3.js'); const r=m.simulate3(m.DEFAULTS3);  cons
 | `js/model2.js` | Two coins, one value: physical Sen and electronic Jen side by side, with printers and melters |
 | `js/model3.js` | Denomination payments and the ratio rule for W |
 
+## The peg (current)
+
+[`peg/`](peg) holds the models of the peg paper ([`whitepaper/Zen-peg-paper.md`](../whitepaper/Zen-peg-paper.md)): shop ratios, the shop history and the breaking point, metallic speeds, the complete system with metal coins, printing, the exchange and arbitrage, and the Lean proofs. See [`peg/README.md`](peg/README.md).
+
 ## Stored results
 
 `js/results/` holds the author's outputs for `pegdef` and `tri2`. Running a model overwrites its file there; `git diff` then shows whether your run matches. During the clean-up, `tri2.js` and `pegdef.js` reproduced the stored files exactly.

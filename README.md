@@ -18,7 +18,8 @@ Zen (from the Arabic *Mizan*, "the balance": ⵣⴻⵏ, 全, الميزان) is 
 | Review the code or the design (AI assistant or agent) | [`AGENTS.md`](AGENTS.md) |
 | Understand the words (blow, stamp, seal, S...) | [`docs/GLOSSARY.md`](docs/GLOSSARY.md) |
 | See what is known to be wrong or unfinished | [`docs/KNOWN-ISSUES.md`](docs/KNOWN-ISSUES.md) |
-| Read the design | [`whitepaper/Zen-white-paper-draft-0.4.pdf`](whitepaper/Zen-white-paper-draft-0.4.pdf) |
+| Read the design | [`whitepaper/Zen-white-paper-draft-0.4.pdf`](whitepaper/Zen-white-paper-draft-0.4.pdf); the peg: [`whitepaper/Zen-peg-paper.md`](whitepaper/Zen-peg-paper.md) |
+| See the peg work | [`docs/peg-simulator.html`](docs/peg-simulator.html), open it in a browser |
 
 ## Watch and read
 
@@ -87,10 +88,10 @@ Every folder has its own README that says what the part is, how to run it and wh
 | [`L2-cryptocurrencies/benchmarks`](L2-cryptocurrencies/benchmarks) | the six proof-system benchmarks that led to the current design (Rust) | `cargo build --release` in each |
 | [`L2-cryptocurrencies/prototypes`](L2-cryptocurrencies/prototypes) | the first Go prototypes of collaborative minting, and the supply simulation | see its README |
 | [`L3-channel-factories`](L3-channel-factories) | Layer 3: notes on channels and factories, and where they are implemented in the node | live demo scripts |
-| [`simulations`](simulations) | the Python and JavaScript models behind the rules | `python3 file.py`, `node file.js` |
-| [`whitepaper`](whitepaper) | the white paper, [draft 0.4 (PDF)](whitepaper/Zen-white-paper-draft-0.4.pdf), and its LaTeX sources | `pdflatex zen-whitepaper.tex` |
+| [`simulations`](simulations) | the Python and JavaScript models behind the rules; [`simulations/peg`](simulations/peg) for the current peg, with Lean proofs | `python3 file.py`, `node file.js` |
+| [`whitepaper`](whitepaper) | the white paper, [draft 0.4 (PDF)](whitepaper/Zen-white-paper-draft-0.4.pdf), and its LaTeX sources; the peg paper, [Zen: A Peer-to-Peer Electronic Peg System](whitepaper/Zen-peg-paper.md) | `pdflatex zen-whitepaper.tex` |
 | [`data-minting`](data-minting) | an early data-minting prototype (2020) | `python3 mint.py` |
-| [`docs`](docs) | the project page, and the guides for testers and reviewers | |
+| [`docs`](docs) | the project page, the guides for testers and reviewers, and an [interactive peg simulator](docs/peg-simulator.html) | |
 
 Coming from the old repository layout? [`docs/FILE-MAP.md`](docs/FILE-MAP.md) lists where every file went.
 
@@ -101,7 +102,8 @@ Coming from the old repository layout? [`docs/FILE-MAP.md`](docs/FILE-MAP.md) li
 - Payments, payment channels, channel factories, vaults, orders and auctions.
 - One 196-byte proof per block covering payments and all of these operations (Plonky2, wrapped in Groth16). A node checks it in a few milliseconds.
 - 583 rule-breaking tests that try to make the proof circuits accept something the node refuses. None succeeds.
-- 142 automated tests pass. The code was written with AI assistance and is tested in the open.
+- 146 automated tests pass. The code was written with AI assistance and is tested in the open.
+- The peg reading compares each shop with itself (shop ratios, coin-days, a 90-day shop history, the middle 20%, metallic speeds). Its tests show an attacker below 40% of the weight moving it about 1%, and one above moving it 14% to 50%. The three-chain vote is written and tested but not yet part of block validity.
 
 **Needed next**
 - A public multi-party ceremony to create the proof key. Today's key was made on one machine and is for testing only.
